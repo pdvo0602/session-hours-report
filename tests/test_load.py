@@ -1,12 +1,10 @@
 import re
 import shutil
-from pathlib import Path
 
 import pytest
 
 from session_report.load import ExportError, load
-
-SAMPLE_EXPORT = Path(__file__).parent / "data" / "sample_export"
+from tests.data import SAMPLE_EXPORT
 
 
 @pytest.fixture
