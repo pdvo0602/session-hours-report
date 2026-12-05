@@ -20,10 +20,10 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 
 `write_note` takes the Claude call as its `ask` argument, so tests pass in a fake and only the final run uses `ask_claude`.
 
-**Test inputs**
-- `tests/fixtures/walkthrough/`: the walkthrough's five CSVs (WALKTHROUGH.md §1).
-- `tests/fixtures/walkthrough_cards.py`: the walkthrough's cards, written out by hand (WALKTHROUGH.md §5.1).
-- A test uses the walkthrough data where it covers the rule. Otherwise it uses a few made-up rows.
+**Test data** (in `tests/data/`)
+- `sample_export/`: a small made-up export of five CSVs, worked through by hand in WALKTHROUGH.md §1.
+- `sample_cards.py`: the cards that export should produce, written out by hand (WALKTHROUGH.md §5.1).
+- A test uses the sample export where it covers the rule. Otherwise it uses a few made-up rows.
 - Every expected value is worked out by hand: the walkthrough's are already reviewed, and the ones marked ★ are still to come.
 
 ## 2. Setup and commands
@@ -81,7 +81,7 @@ Rules that apply throughout:
 
 | # | Commit message | Tests |
 |---|---|---|
-| 1 | `setup: repo, requirements and test fixtures` | — |
+| 1 | `setup: repo, requirements and test data` | — |
 | 2 | `note: the checker core (checks a, b, c)` | 15 |
 | 3 | `load: read the export, stop on bad master data` | 5 |
 | 4 | `clean: the §3 rules, sessions and ledger` | 21 |
@@ -102,9 +102,9 @@ That's 9 commits and 105 tests: 102 written first and seen failing, plus 3 smoke
 - **After commit 8:** the note slot works with a fake Claude.
 - **After the final review:** the one real run on the real data. Every number in the note is checked by hand against the report (S4(3)), and one center-week is traced by hand from the raw rows (S2).
 
-### 1 · `setup: repo, requirements and test fixtures`
+### 1 · `setup: repo, requirements and test data`
 
-Adds the repo, `.gitignore`, `requirements.txt`, the virtual environment and the two fixtures. `pytest` runs, with no tests yet.
+Adds the repo, `.gitignore`, `requirements.txt`, the virtual environment and the test data. `pytest` runs, with no tests yet.
 
 ### 2 · `note: the checker core (checks a, b, c)`
 
