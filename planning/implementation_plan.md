@@ -14,7 +14,7 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 | `clean.py` | Applies the §3 rules to the session rows. | `clean(export) -> Cleaned`, holding `sessions`, `ledger` and `export_time` |
 | `tables.py` | Builds the client and center tables, with proration, overlaps, flags and ranking. | `build_tables(export, cleaned) -> Tables`, holding `weeks`, `client_weeks` and `center_weeks` |
 | `cards.py` | Writes the note's cards for the last week. | `build_cards(export, cleaned, tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
-| `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask) -> NoteOutcome` · `ask_claude(prompt) -> str` |
+| `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask, log_path) -> NoteOutcome` · `ask_claude(prompt) -> str` |
 | `report.py` | Writes the report page and formats numbers for display. | `render(export, cleaned, tables, outcome) -> str` |
 | `__main__.py` | The one command. | `python -m session_report --data data --out out` |
 
@@ -24,7 +24,7 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 - `sample_export/`: a small made-up export of five CSVs, worked through by hand in WALKTHROUGH.md §1.
 - `sample_cards.py`: the cards that export should produce, written out by hand (WALKTHROUGH.md §5.1).
 - A test uses the sample export where it covers the rule. Otherwise it uses a few made-up rows.
-- Every expected value is worked out by hand: the walkthrough's are already reviewed, and the ones marked ★ are still to come.
+- Every expected value is worked out by hand.
 
 ## 2. Setup and commands
 
@@ -74,8 +74,9 @@ Rules that apply throughout:
 - Expected values are worked out by hand, never copied from what the code prints.
 - Never edit a test to make it pass. If a test looks wrong, stop and raise it.
 - Smoke tests (marked `# smoke`) are written straight after the code they cover.
+- A test that expects a note to pass uses a whole valid note: the walkthrough's correct note plus the sentence under test. A rejection test may use a lone sentence, since it only asks whether one check fails.
 - Claude is always faked in tests.
-- A bug found later, for example when the real-data run disagrees with PLAN.md §11, gets its own commit, with a test that reproduces it.
+- A bug found later, for example when the real-data run disagrees with PLAN.md §11, goes into the commit that built the code, with a test that reproduces it.
 
 ## 4. Commits, in build order
 
@@ -88,11 +89,11 @@ Rules that apply throughout:
 | 5 | `tables: client and center weeks, behind, may clear and ranking` | 27 |
 | 6 | `report: the report page and the command` | 6 |
 | 7 | `cards: the note's cards` | 14 |
-| 8 | `note: remaining checks, retry, banners, log and the Claude call` | 19 |
+| 8 | `note: remaining checks, retry, banners, log and the Claude call` | 18 |
 | — | Final review, then the one real run | — |
 | 9 | `docs: README` | — |
 
-That's 9 commits and 109 tests: 102 written first and seen failing, 4 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A bug found by the final review or the real run adds its own commit. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
+That's 9 commits and 108 tests: 101 written first and seen failing (check d's nobody-behind test only once its code is removed), 4 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A fix for a bug found by the final review or the real run goes into the commit that built the code. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
 
 **Checkpoints**
 - **After commit 2:** a correct note passes, and every wrong note is rejected.
@@ -292,7 +293,7 @@ test('leaves out the on-track phrase when every center is behind')
 
 ### 8 · `note: remaining checks, retry, banners, log and the Claude call`
 
-Builds checks 0, d, e and f, `note.write_note`, the note in the report's slot, the run log, and `ask_claude`.
+Builds checks 0, d and f, narrows check a to the words the cards allow, `note.write_note`, the note in the report's slot, the run log, and `ask_claude`. `tests/conftest.py` fakes the command's Claude call in every test, so no test can reach Claude once you're signed in.
 ```
 # Check 0 (S5): a malformed reply is never shown
 test('rejects a reply that is plain text')
@@ -305,14 +306,13 @@ test('passes a note of 150 words and rejects one of 151')
 # Check d (S4(2)): the note says where to look first
 test('rejects a note whose first name is not the top-ranked center')
 test('rejects a note that names no one when someone is behind')
-test('requires the top-ranked client first when no center is behind')   ★
+test('requires the top-ranked client first when no center is behind')
 test('passes a note that names no one when nobody is behind')
 
-# Check e (§8): Claude has no data behind judgements, causes or comparisons
-test('rejects a judgement word outside a card phrase')
-test('rejects a cause word outside a card phrase')
-test('rejects a comparison word outside a card phrase')
-test('rejects "clear" outside a card phrase')
+# Check a, narrowed (S4(1)): outside card phrases and names, only "and", "Open" and punctuation
+test('rejects a judgement, cause, comparison, trend or advice outside a card phrase')
+test('rejects a name not written exactly as on its card')
+test('rejects a number not written in digits')
 
 # §8 and S5: one retry; a failed draft is never shown; the report still arrives
 test('shows the note with its count of numbers checked when the first reply passes')
@@ -343,7 +343,7 @@ All the code is in. Each commit's review saw one diff. This review reads the who
 It reports only real defects, each with evidence: the input and the wrong output, or the two places that repeat a rule. No style notes.
 
 **Each finding is checked before anything changes:**
-- A bug is real only when a new test reproduces it. That test and the fix go in their own commit (`review: …`), with the whole suite passing.
+- A bug is real only when a new test reproduces it. That test and the fix go into the commit that built the code, with the whole suite passing.
 - Repeated logic is merged into one home, with the suite passing before and after, in its own `review: …` commit.
 - A finding that doesn't hold up is dropped, with one line on why.
 - I tell you what the reviewer found, what was fixed and what was dropped.
@@ -351,7 +351,7 @@ It reports only real defects, each with evidence: the input and the wrong output
 ### The one real run
 
 1. Run the command on the real data with real credentials. It may send 2 requests, if the first draft fails and gets its retry.
-2. If a request fails because of our own bug, fix it in its own commit and run once more. Log that in PLAN.md's corrections log.
+2. If a request fails because of our own bug, fix it in the commit that built the code and run once more. Log that in PLAN.md's corrections log.
 3. Check every number in the note against the report by hand (S4(3)), and trace one center-week by hand from the raw rows (S2).
 
 ### 9 · `docs: README`

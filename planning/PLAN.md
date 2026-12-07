@@ -127,7 +127,7 @@ Sections, in order:
 
 **Who writes what**
 - **Code** computes every fact and writes it onto cards as exact phrases, each pairing a number with its label.
-- **Claude** chooses which card phrases to use, their order after the first, how they're grouped, and the connecting words.
+- **Claude** chooses which card phrases to use, their order after the first, and how they're grouped. Between them it may write only "and", the label "Open" and the punctuation `: , ; ( ) .`
 - Claude sees only the cards and the rules, never the raw rows.
 
 **Cards**
@@ -163,11 +163,10 @@ Phrases are filled in by code. `{n}` is the number of weeks in the report.
 | # | Check | Rejects, for example |
 |---|---|---|
 | 0 | **Shape.** The reply is valid JSON that matches the schema. | Malformed text |
-| a | **Leftover numbers.** The checker ticks off every card phrase and every card name in the sentence; it never changes the reply. No digit, number word (one, two, half, third, dozen, twice, …), share word (most, majority, almost all, …), quantifier (all, every, only, none, both, …) or negation (not, no, never, n't, …) may be left unticked. These words can state a count or flip a claim, so they're allowed only inside a card phrase, such as "only Northside on track" or "no recorded outcome". A client written any other way than its card name (a bare `CL0043`, the wrong center, a made-up ID) keeps its digits and fails. | "Lakeview: 120 h short." · "Valley: 20.0 h not booked" (Valley's 20.0 h is booked but not delivered) · "Birch is not behind." · "Only Lakeview is behind." |
+| a | **Words not on the cards.** The checker ticks off every card phrase and every card name in the sentence; it never changes the reply. What's left may hold only "and", the label "Open" and the punctuation `: , ; ( ) .`. Anything else fails: a digit, a number written any other way (VI, ½, hundreds), a quantifier, a negation, a judgement, a cause, a comparison, a trend, advice, or a name written any other way than on its card (a bare `CL0043`, the wrong center, other capitals). No card holds a judgement, a cause, a trend or advice, so there's nothing to back them. Names and phrases come from each run's cards, so new centers and clients need no change. | "Lakeview: 120 h short." · "Birch is not behind." · "Only Lakeview is behind." · "Valley: 71.0 h not booked, a scheduling problem." · "NORTHSIDE is behind." |
 | b | **Ownership.** Every center or client named in a sentence owns every card phrase in that sentence. A sentence with a center or client phrase must name at least one of them. Overall phrases need no name. | "Valley: 121.0 h short." (that's Lakeview's figure) · "Its gap: 62.5 h not booked." (no name) |
 | c | **Names.** Every center or client named has a card, which means it's behind. A center that's on track may appear only inside the overall "on track" phrase. | "Northside: 50% delivered." |
 | d | **Priority.** When anyone is behind, the note must name the top-ranked center, or the top-ranked client when no center is behind, and that must be the first name in the note. Names that appear inside overall phrases (such as "only Northside on track") don't count, and a client's center in brackets, such as the "(Valley)" in `CL0043 (Valley)`, belongs to the client mention. | A note that opens with Harbor · a note that names no one |
-| e | **Word screen.** Outside card phrases, none of these appear: positive words (fine, good, well, healthy, on track, ahead, improving, recovered, clear…), causal words (because, due to, caused, as a result…), or comparison and superlative words (better, worse, more than, less than, most, least, worst, best, biggest, furthest…). The exact lists live in the tests. | "Harbor is doing fine." · "…because of staff shortages." |
 | f | **Length.** 150 words or fewer. | |
 
 **Failure handling**
@@ -186,8 +185,8 @@ Phrases are filled in by code. `{n}` is the number of weeks in the report.
 - The call is passed in as a function, so tests can use a fake.
 
 **Guarantee and limit**
-- **Guarantee:** a number reaches the director only if our code wrote it on the card of the center or client named next to it.
-- **Limit:** the word screen (check e) can miss a synonym. Numbers can't slip through.
+- **Guarantee:** every word the director reads is a card phrase, a card name, "and" or "Open". A number reaches the director only if our code wrote it on the card of the center or client named next to it, and only centers and clients that are behind are named.
+- **Limit:** Claude can't use words of its own. A draft that does gets one retry, then the banner. The note may leave out someone who is behind; the report lists everyone.
 
 ## 9. Architecture
 
@@ -283,7 +282,7 @@ These come from throwaway scripts written during planning, independently of the 
   - overlapping authorizations for one client (authorized hours would double),
   - a client moving centers (`clients.csv` has no history),
   - the insurer's own week definition (we prorate by day instead).
-- **Word screen:** check e can miss a synonym.
+- **Note wording:** Claude may write only card phrases, names, "and" and "Open", so a draft in its own words ends in the banner after one retry.
 - **Time zones:** timestamps are assumed to be local time.
 
 ## 13. Interpretations (copied into the README)
@@ -308,3 +307,5 @@ These are notes, not decisions. Where the instructions leave something open, eac
 6. **Stage 6, three choices were coded without a test.** In `clean`, no readable last-updated time stops the run, and an unreadable one counts as the newest record. In `tables`, a center week with no authorized hours shows no % and isn't behind. None of the three was in the test list, and I added them while writing the code instead of raising them. **Caught by:** the user, who asked why no test covered one of them. **Fix:** a hand-worked test for each, checked by removing its code and seeing it fail.
 7. **Stage 6, "weeks behind" was easy to misread.** S3 promised the lists of who's behind "each week", but §7 lists them for the last week only, and the code followed §7. On the page, "6 of 6" sat under "week of 9 Nov 2026", so it read as if it were about that week, when it counts all six. **Caught by:** the user, reviewing the first real report, who asked what "6 of 6" meant. **Fix:** S3 now says last week. Each table covers one time frame, named in its heading: the lists of who's behind give last week's figures only, and the history sits in week-by-week tables where each cell is that week's delivered %. My first fix put six weeks of marks in the same rows as one week's figures, which was just as confusing; the user caught that too.
 8. **Stage 6, data quality showed our processing labels, not what the director needs.** Lines like "status spelling: 1487" named a step in our code. They didn't say what was wrong in the export or whether it changed the numbers. **Caught by:** the user. **Fix:** the section now sorts each problem into not counted, counted but worth a look, and corrected with no effect, in plain words with its count.
+
+9. **Stage 6, the note checker let made-up words through.** I designed checks a and e as lists of words to reject, so anything not on a list passed: a made-up cause ("a scheduling problem"), a trend ("up from last week"), advice ("consider adding sessions"), a number written another way ("VI", "hundreds"), or a name in other capitals ("NORTHSIDE is behind.", a false "behind" claim). On the real cards, 35 of 47 false claims and 1,035 of 3,000 random words slipped into the correct note were shown. Numbers written in digits were safe: no changed digit or swapped phrase got through. **Caught by:** the independent review, which found the capitals case, then the user, who asked why a wrong "behind" could ever be shown and had the checker audited. **Fix:** check a now allows only "and", "Open" and punctuation outside card phrases and names, and check e is gone, since every word it listed now fails check a. Rerun, 0 of 47 false claims and 1 of 3,000 random words (the allowed "Open") were shown, and all 2,000 random correct notes still passed.
