@@ -235,7 +235,6 @@ CL01 (Alder)  "71% delivered" | "4.0 h short"
 - one center or client per sentence,
 - most urgent first,
 - no causes, advice, judgements or comparisons,
-- outside card phrases and names, only "and", the label "Open" and punctuation,
 - 1–6 bullets, 150 words at most.
 
 **Claude never sees:** raw rows, the tables, W1, or CL02 (on track, so it has no card).
@@ -259,7 +258,6 @@ CL01 (Alder)  "71% delivered" | "4.0 h short"
 For each sentence, the checker ticks off every card name and every card phrase, then asks:
 - whose card holds that exact text?
 - is anything with a number left unticked?
-- is anything left unticked other than "and", "Open" and punctuation?
 
 The reply itself is never changed.
 
@@ -271,7 +269,7 @@ The reply itself is never changed.
 | 4 | CL04 (Birch) | 3 phrases → CL04 | nothing ✓ |
 | 5a | CL05 (Birch) | "64% delivered", "5.0 h short" → CL05 | nothing ✓ |
 | 5b | CL01 (Alder) | "71% delivered", "4.0 h short" → CL01 | nothing ✓ |
-| 6 | none | 2 phrases → overall | "Open" ✓ |
+| 6 | none | 2 phrases → overall | nothing ✓ |
 
 The first name is Birch, the most urgent one ✓. 97 words ✓. **The note passes and is shown exactly as written.**
 
@@ -288,11 +286,11 @@ The first name is Birch, the most urgent one ✓. 97 words ✓. **The note passe
 | a note that starts with CL03 | Birch is more urgent | d |
 | a note that names no one | doesn't say where to look first | d |
 | "Birch is short because two staff were out." | a cause, and a number word | a |
-| "Birch is doing fine." | a judgement | a |
-| "Birch: 18.0 h short, a staffing problem." | a cause no card holds | a |
-| "ALDER is behind." | not Alder's card name, and Alder is on track | a |
+| "ALDER is behind." | Alder is on track; names count in any capitals | c |
 | plain text instead of JSON · 7 bullets | wrong shape | 0 |
 | 170 words | too long | f |
+
+Not caught, by design: wording with no number, such as "Birch is doing fine." (PLAN.md §8, limit).
 
 ### 5.5 What goes into the report's slot ①
 
@@ -323,6 +321,6 @@ The cards are built from the real data (15 cards, 61 phrases). The note is an ex
 **Claude's job at this size:**
 - **Picks** 21 of the 61 phrases: Lakeview in full, Valley's main cause, only the hours short for Eastgate and Harbor, and the top 3 clients.
 - **Groups** the two clients whose facts are identical into one line. That passes the checks, because both cards hold both phrases.
-- **Orders** the note by urgency, keeps it within 102 words. Between phrases it writes only "and", "Open" and punctuation.
+- **Orders** the note by urgency, keeps it within 102 words, and writes the connecting words.
 
 The checker runs the same way as in §5.3.

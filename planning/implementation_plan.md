@@ -293,7 +293,7 @@ test('leaves out the on-track phrase when every center is behind')
 
 ### 8 · `note: remaining checks, retry, banners, log and the Claude call`
 
-Builds checks 0, d and f, narrows check a to the words the cards allow, `note.write_note`, the note in the report's slot, the run log, and `ask_claude`. `tests/conftest.py` fakes the command's Claude call in every test, so no test can reach Claude once you're signed in.
+Builds checks 0, d and f, widens check a to numbers written any way, matches names in any capitals, `note.write_note`, the note in the report's slot, the run log, and `ask_claude`. `tests/conftest.py` fakes the command's Claude call in every test, so no test can reach Claude once you're signed in.
 ```
 # Check 0 (S5): a malformed reply is never shown
 test('rejects a reply that is plain text')
@@ -309,10 +309,12 @@ test('rejects a note that names no one when someone is behind')
 test('requires the top-ranked client first when no center is behind')
 test('passes a note that names no one when nobody is behind')
 
-# Check a, narrowed (S4(1)): outside card phrases and names, only "and", "Open" and punctuation
-test('rejects a judgement, cause, comparison, trend or advice outside a card phrase')
-test('rejects a name not written exactly as on its card')
+# Check a, widened (S4(1)): a number written any way; Claude's other words are its own
+test('passes Claude’s own words when they hold no number or claim word')
 test('rejects a number not written in digits')
+
+# Check c, widened (S4(1)): names count in any capitals
+test('rejects an on-track center named in other capitals')
 
 # §8 and S5: one retry; a failed draft is never shown; the report still arrives
 test('shows the note with its count of numbers checked when the first reply passes')

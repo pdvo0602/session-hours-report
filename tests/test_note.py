@@ -45,9 +45,10 @@ def test_passes_a_correct_note_unchanged_and_counts_the_numbers_it_checked():
     assert result.numbers_checked == 18
 
 
-# Check a: outside card phrases and names, only "and", "Open" and punctuation (S4(1))
+# Check a: no number or claim word outside a card phrase (S4(1))
 def test_rejects_a_number_that_is_on_no_card():
     assert "a" in failed_checks(check_bullets("Birch: 19.0 h short."))
+    assert "a" in failed_checks(check_bullets("Birch: –18.0 h short."))  # a sign makes it another number
 
 
 def test_rejects_a_share_phrase_that_is_on_no_card():
@@ -70,25 +71,8 @@ def test_rejects_a_client_written_any_other_way_than_its_card_name():
     assert "a" in failed_checks(check_bullets("CL05 (Alder): 64% delivered."))
 
 
-UNBACKED_WORDS = [  # no card holds a judgement, a cause, a comparison, a trend or advice
-    "fine", "good", "great", "well", "healthy", "strong", "solid", "okay", "ok", "on track", "ahead",
-    "improving", "improved", "recovered", "recovering", "clear", "stable", "safe",
-    "because", "due to", "caused", "cause", "causes", "as a result", "owing to", "driven by", "led to",
-    "therefore", "thus", "hence",
-    "better", "worse", "best", "worst", "most", "least", "biggest", "largest", "highest", "lowest", "greatest",
-    "furthest", "than", "compared", "versus",
-    "a staffing problem", "up from last week", "consider more sessions",
-]
-
-
-def test_rejects_a_judgement_cause_comparison_trend_or_advice_outside_a_card_phrase():
-    sentences = [f"Birch: 18.0 h short, {words}." for words in UNBACKED_WORDS]
-    assert [sentence for sentence in sentences if "a" not in failed_checks(check_bullets(sentence))] == []
-
-
-def test_rejects_a_name_not_written_exactly_as_on_its_card():
-    # Alder is on track, so this would be a false "behind" claim.
-    assert "a" in failed_checks(check_bullets("ALDER is behind."))
+def test_passes_claudes_own_words_when_they_hold_no_number_or_claim_word():
+    assert check_bullets(*with_sentence("Birch needs attention: 43% delivered, 18.0 h short.")).failures == ()
 
 
 def test_rejects_a_number_not_written_in_digits():
@@ -130,6 +114,10 @@ def test_rejects_naming_a_client_who_has_no_card():
     assert "c" in failed_checks(check_bullets("CL02 (Alder) is behind."))
 
 
+def test_rejects_an_on_track_center_named_in_other_capitals():
+    assert "c" in failed_checks(check_bullets("ALDER is behind."))
+
+
 # Check 0 (S5): a malformed reply is never shown
 def test_rejects_a_reply_that_is_plain_text():
     assert failed_checks(check("Birch: 43% delivered, 18.0 h short.", CARDS)) == {"0"}
@@ -152,9 +140,9 @@ def test_rejects_a_reply_with_no_bullets_or_more_than_6():
 
 # Check f (§8): 150 words or fewer, counted over the whole note
 def test_passes_a_note_of_150_words_and_rejects_one_of_151():
-    # The correct note has 97 words, so 53 more make 150. "and" is the one word check a lets through.
-    assert check_bullets(*with_sentence(" ".join(["and"] * 53))).failures == ()
-    assert "f" in failed_checks(check_bullets(*with_sentence(" ".join(["and"] * 54))))
+    # The correct note has 97 words, so 53 more make 150.
+    assert check_bullets(*with_sentence(" ".join(["word"] * 53))).failures == ()
+    assert "f" in failed_checks(check_bullets(*with_sentence(" ".join(["word"] * 54))))
 
 
 # Check d (S4(2)): the note says where to look first
@@ -224,7 +212,7 @@ def test_retries_once_with_the_draft_and_the_failed_checks_and_shows_the_retry_w
     assert write_note(CARDS, claude, tmp_path / "note_log.json") == NoteOutcome(tuple(CORRECT_NOTE), 18)
     retry = claude.prompts[1]
     assert "Birch: 19.0 h short." in retry
-    assert "19.0, h, short: not a card phrase, a card name, 'and' or 'Open'" in retry
+    assert "19.0 outside any card phrase" in retry
 
 
 def test_shows_the_banner_and_never_the_draft_when_both_replies_fail(tmp_path):

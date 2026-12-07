@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -12,13 +13,30 @@ from session_report.report import NoteOutcome
 MAX_BULLETS = 6
 MAX_WORDS = 150
 
-# Check a: no card holds a judgement, a cause, a comparison, a trend or advice, so outside card phrases
-# and names only these words and the hand-worked notes' punctuation may be left. Anything else fails.
-ALLOWED_WORDS = {"and", "open"}
-SEPARATORS = r"[\s,;:()]+"  # "." is stripped from each word instead: it ends sentences and sits inside numbers
+# Check a: these words can state a count or flip a claim, so they're allowed only inside a card phrase.
+# They're short, closed lists. Claude's other words are its own and aren't checked (PLAN.md §8, limit).
+NUMBER_WORDS = set(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+    "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy "
+    "eighty ninety hundred hundreds thousand thousands million millions billion billions "
+    "first second third fourth fifth sixth seventh eighth ninth tenth "
+    "half halves thirds quarter quarters dozen dozens once twice double triple single couple pair".split()
+)
+SHARE_WORDS = {
+    "most", "mostly", "majority", "minority", "almost", "nearly", "bulk", "fraction",
+    "percent", "percentage", "portion", "proportion", "share", "much",
+}
+QUANTIFIERS = {
+    "all", "every", "each", "only", "none", "both", "any", "either", "neither", "some",
+    "many", "several", "few", "entire", "entirely", "whole", "alone", "sole", "solely",
+    "everyone", "everybody", "everything",
+}
+NEGATIONS = {"not", "no", "never", "nor", "nobody", "nothing", "nowhere", "without", "cannot"}
+CLAIM_WORDS = NUMBER_WORDS | SHARE_WORDS | QUANTIFIERS | NEGATIONS
+ROMAN_NUMERAL = re.compile(r"[IVXLCDM]{2,}")  # "VI weeks"; a lone "I" is a word
 
 CHECK_NAMES = {  # as named in PLAN.md §8, for the banner
-    "0": "shape", "a": "words not on the cards", "b": "ownership", "c": "names", "d": "priority", "f": "length",
+    "0": "shape", "a": "leftover numbers", "b": "ownership", "c": "names", "d": "priority", "f": "length",
 }
 
 OVERALL = None  # the owner of an overall phrase
@@ -45,9 +63,10 @@ Rules:
 - One center or client per sentence, using phrases from its own card only.
   Overall phrases go in sentences that name no one.
 - Most urgent first: name the first center listed before anyone else, or the first client listed when no center is.
-- Outside card phrases and names, write only the word "and", the label "Open", and the punctuation : , ; ( ) .
-  Any other word is rejected.
-- No advice, and no change since last week.
+- Outside card phrases, write no numbers (in digits or in words), shares (most, half), quantifiers (all, only,
+  every, none) or negations (not, no, never). Otherwise, use your own words.
+- Use only the facts on the cards: no causes, judgements or comparisons of your own, no advice,
+  and no change since last week.
 - 1 to {MAX_BULLETS} bullets, {MAX_WORDS} words or fewer.
 
 Reply with JSON: {{"bullets": ["...", "..."]}}"""
@@ -195,8 +214,11 @@ def tick(sentence: str, phrases, names) -> tuple[list[str], list[str], str]:
     for phrase in sorted(phrases, key=len, reverse=True):
         text, hits = re.subn(bounded(re.escape(phrase)), " ", text, flags=re.IGNORECASE)
         found_phrases += [phrase] * hits
+    # Names in any capitals: "NORTHSIDE is behind." is still a claim about Northside.
+    spelled = {name.lower(): name for name in names}
     any_name = bounded("|".join(re.escape(name) for name in sorted(names, key=len, reverse=True)))
-    return found_phrases, re.findall(any_name, text), re.sub(any_name, " ", text)
+    found_names = [spelled[name.lower()] for name in re.findall(any_name, text, flags=re.IGNORECASE)]
+    return found_phrases, found_names, re.sub(any_name, " ", text, flags=re.IGNORECASE)
 
 
 def bounded(pattern: str) -> str:
@@ -205,11 +227,16 @@ def bounded(pattern: str) -> str:
 
 
 def leftover_failures(sentence: str, leftover: str) -> list[Failure]:
-    words = [word.strip(".") for word in re.split(SEPARATORS, leftover)]
-    found = [word for word in words if word and word.lower() not in ALLOWED_WORDS]
+    tokens = [token.strip(".,;:()") for token in leftover.split()]
+    words = re.findall(r"[a-z]+(?:'[a-z]+)?", leftover.lower().replace("’", "'"))
+    # Any numeric character counts as a number: digits, "½", "Ⅵ".
+    found = [token for token in tokens if any(unicodedata.numeric(char, None) is not None for char in token)]
+    found += [token for token in tokens if ROMAN_NUMERAL.fullmatch(token)]
+    found += re.findall(r"(?<![\w.])[-+−–±]\d[\d.]*", sentence)  # a sign turns a card number into another one
+    found += [word for word in words if word in CLAIM_WORDS or word.endswith("n't")]
     if not found:
         return []
-    return [Failure("a", f"{', '.join(found)}: not a card phrase, a card name, 'and' or 'Open', in: {sentence}")]
+    return [Failure("a", f"{', '.join(found)} outside any card phrase in: {sentence}")]
 
 
 def ownership_failures(sentence: str, phrases: list[str], names: set[str], owners) -> list[Failure]:
