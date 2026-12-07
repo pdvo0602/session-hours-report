@@ -1,6 +1,6 @@
 # Session Hours by Center
 
-One command turns the CSV exports into `out/report.html`, with a weekly note that Claude drafts and code checks. It needs Python 3.10+, plus Claude credentials for the note.
+One command turns the CSV exports into `out/report.html`, with a weekly note that Claude drafts and code checks. It needs Python 3.10+; without Claude credentials, it skips the note.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 brew install anthropics/tap/ant && ant auth login   # sign in to Claude, for the note
@@ -11,34 +11,34 @@ brew install anthropics/tap/ant && ant auth login   # sign in to Claude, for the
 
 ## Falling behind
 
-**Behind** means delivering **under 80% of authorized hours**, the care a client is approved for, in a week. A percentage treats 10 h and 35 h clients fairly. On this data, 90% flags every center every week, and 70% lets 30% of care go missing. Each gap splits into *not booked* and *booked but not delivered*, ranked by hours short.
+A center or client is **behind** when it delivers **under 80% of its authorized hours** in a week. A percentage treats a 10 h and a 35 h client alike; on this data, 90% flags every center every week, and 70% would pass a center missing 30% of its care. Those behind are ranked by hours short, each gap split into *not booked* and *booked but not delivered*.
 
 ## Problems in the data
 
 | Problem | What the code does |
 |---|---|
-| Status spelled 10 ways (1,487 rows) | Reads each as one of 4 statuses |
+| Status spelled 10 ways (1,487) | Reads each as one of 4 statuses |
 | Harbor durations in seconds (311) | Converts them to minutes |
 | Duplicate session IDs (142) | Keeps the newest record |
-| Client not on the roster (5) | Sets them aside and lists them |
+| Client not on the roster (5) | Sets the session aside and lists it |
 | Blank center (14) | Uses the client's home center |
-| Still "scheduled" after its start (18, 43.0 h) | Booked but not delivered, flagged |
+| Still "scheduled" after its start (18, 43.0 h) | Counts as booked but not delivered, flagged |
 | Overlapping bookings for a client (401 pairs) | Counts the time once (not +422.5 h) |
 | Authorization changes mid-week (7) | Prorates by day |
-| Authorized, but no sessions (3) | Shown every week anyway |
+| Authorized, but no sessions (3) | Listed every week at 0% delivered |
 
 All 3,047 rows are accounted for: 2,900 counted, and 147 set aside with a reason.
 
 ## How the numbers were checked
 
-- **Hand-worked tests, written first,** on a small made-up export (`planning/WALKTHROUGH.md`). Real results match throwaway scripts from planning (`planning/PLAN.md` §11).
-- **Independent review:** no wrong numbers found, but the note checker let made-up words through. Fixed.
-- **The note:** Claude sees only exact phrases from the tables. The checker ticks off each phrase and name, and anything left but "and" and "Open" fails. A failed draft gets one retry, then a banner.
+- **Clean stage at intake:** each export is analyzed and cleaned before anything is counted, so the numbers come only from data we trust, and the report shows what was corrected or set aside, and why.
+- **The note's guardrails:** Claude writes from phrases the code computed and never sees the data. A checker blocks any number or "behind" claim that doesn't match the code, so a wrong number never reaches the director.
+- **Tested:** fake replies with an invented number, a number on the wrong center or a false "behind" claim are all rejected. In the real run, all 25 note numbers matched the report.
 
 ## Not done, and what's next
 
-- **Error handling and logging:** catch failures where they happen, and log each step per record.
-- **Change since last week:** keep each week's results, so the report and the note show whether a center is catching up or slipping.
-- **Evals for the note:** turn each failed draft in `out/note_log.json` into a case that reruns on every prompt or model change.
+- **Error handling and logging:** log each step and catch errors, so nothing crashes or fails silently.
+- **Change since last week:** store each week's results, so the report shows the trend.
+- **Evals for the note:** turn each failed draft into a test case, so the same failure won't happen again.
 
-Interpretations: `planning/PLAN.md` §13. How I used AI: `AI_USAGE_SUMMARY.md`.
+Assumptions, like Monday-to-Sunday weeks: `planning/PLAN.md` §13. How I used AI: in the email.
