@@ -13,7 +13,7 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 | `load.py` | Reads the five CSVs as text. Stops on a missing file or column, or on a bad master-data row. | `load(data_dir) -> Export` |
 | `clean.py` | Applies the §3 rules to the session rows. | `clean(export) -> Cleaned`, holding `sessions`, `ledger` and `export_time` |
 | `tables.py` | Builds the client and center tables, with proration, overlaps, flags and ranking. | `build_tables(export, cleaned) -> Tables`, holding `weeks`, `client_weeks` and `center_weeks` |
-| `cards.py` | Writes the note's cards for the last week. | `build_cards(tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
+| `cards.py` | Writes the note's cards for the last week. | `build_cards(export, cleaned, tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
 | `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask) -> NoteOutcome` · `ask_claude(prompt) -> str` |
 | `report.py` | Writes the report page and formats numbers for display. | `render(export, cleaned, tables, outcome) -> str` |
 | `__main__.py` | The one command. | `python -m session_report --data data --out out` |
@@ -87,12 +87,12 @@ Rules that apply throughout:
 | 4 | `clean: the §3 rules, sessions and ledger` | 23 |
 | 5 | `tables: client and center weeks, behind, may clear and ranking` | 27 |
 | 6 | `report: the report page and the command` | 6 |
-| 7 | `cards: the note's cards` | 16 |
+| 7 | `cards: the note's cards` | 14 |
 | 8 | `note: remaining checks, retry, banners, log and the Claude call` | 19 |
 | — | Final review, then the one real run | — |
 | 9 | `docs: README` | — |
 
-That's 9 commits and 111 tests: 105 written first and seen failing, 3 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A bug found by the final review or the real run adds its own commit. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
+That's 9 commits and 109 tests: 102 written first and seen failing, 4 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A bug found by the final review or the real run adds its own commit. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
 
 **Checkpoints**
 - **After commit 2:** a correct note passes, and every wrong note is rejected.
@@ -270,25 +270,23 @@ Builds `cards.build_cards`.
 # §8: the checker trusts the cards, so a wrong phrase on a card can't be caught later
 test('writes a card with exactly the right phrases for each center that is behind')
 test('leaves out the no-recorded-outcome phrase for a center that has none')
-test('writes no card for a center that is not behind')
 
 # §8: a share phrase in the wrong band is a wrong claim
 test('describes not booked when it is the larger part of the gap')
-test('describes booked but not delivered when it is the larger part of the gap')   ★
-test('puts a share of exactly 60% in "most"')   ★
-test('puts a share of exactly 90% in "almost all"')   ★
-test('uses "all" when the share is 100%')   ★
-test('describes not booked when the gap splits evenly')   ★
+test('describes booked but not delivered when it is the larger part of the gap')
+test('puts a share of exactly 60% in "most"')
+test('puts a share of exactly 90% in "almost all"')
+test('uses "all" when the share is 100%')
+test('describes not booked when the gap splits evenly')
 
 # §8: the only client numbers the note can use
 test('writes a card with exactly the right phrases for each client behind, named by ID and home center')
-test('adds "no sessions in N weeks" for a client with no sessions in any report week')
 test('adds "no sessions this week" for a client with sessions only in earlier weeks')
-test('adds the may-clear phrase for a client marked may clear')
-test('writes cards only for the top 10 clients behind')   ★
+test('writes cards only for the top 10 clients behind')
 
 # §8: the note's headline numbers
 test('writes the overall card with exactly the right phrases')
+test('counts sessions with no recorded outcome in the last week only')
 test('leaves out the on-track phrase when every center is behind')
 ```
 
