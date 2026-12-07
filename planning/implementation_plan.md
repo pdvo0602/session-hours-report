@@ -13,18 +13,18 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 | `load.py` | Reads the five CSVs as text. Stops on a missing file or column, or on a bad master-data row. | `load(data_dir) -> Export` |
 | `clean.py` | Applies the §3 rules to the session rows. | `clean(export) -> Cleaned`, holding `sessions`, `ledger` and `export_time` |
 | `tables.py` | Builds the client and center tables, with proration, overlaps, flags and ranking. | `build_tables(export, cleaned) -> Tables`, holding `weeks`, `client_weeks` and `center_weeks` |
-| `cards.py` | Writes the note's cards for the last week. | `build_cards(tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
-| `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask) -> NoteOutcome` · `ask_claude(prompt) -> str` |
-| `report.py` | Writes the report page and formats numbers for display. | `render(tables, cleaned, outcome) -> str` |
+| `cards.py` | Writes the note's cards for the last week. | `build_cards(export, cleaned, tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
+| `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask, log_path) -> NoteOutcome` · `ask_claude(prompt) -> str` |
+| `report.py` | Writes the report page and formats numbers for display. | `render(export, cleaned, tables, outcome) -> str` |
 | `__main__.py` | The one command. | `python -m session_report --data data --out out` |
 
 `write_note` takes the Claude call as its `ask` argument, so tests pass in a fake and only the final run uses `ask_claude`.
 
-**Test inputs**
-- `tests/fixtures/walkthrough/`: the walkthrough's five CSVs (WALKTHROUGH.md §1).
-- `tests/fixtures/walkthrough_cards.py`: the walkthrough's cards, written out by hand (WALKTHROUGH.md §5.1).
-- A test uses the walkthrough data where it covers the rule. Otherwise it uses a few made-up rows.
-- Every expected value is worked out by hand: the walkthrough's are already reviewed, and the ones marked ★ are still to come.
+**Test data** (in `tests/data/`)
+- `sample_export/`: a small made-up export of five CSVs, worked through by hand in WALKTHROUGH.md §1.
+- `sample_cards.py`: the cards that export should produce, written out by hand (WALKTHROUGH.md §5.1).
+- A test uses the sample export where it covers the rule. Otherwise it uses a few made-up rows.
+- Every expected value is worked out by hand.
 
 ## 2. Setup and commands
 
@@ -74,25 +74,26 @@ Rules that apply throughout:
 - Expected values are worked out by hand, never copied from what the code prints.
 - Never edit a test to make it pass. If a test looks wrong, stop and raise it.
 - Smoke tests (marked `# smoke`) are written straight after the code they cover.
+- A test that expects a note to pass uses a whole valid note: the walkthrough's correct note plus the sentence under test. A rejection test may use a lone sentence, since it only asks whether one check fails.
 - Claude is always faked in tests.
-- A bug found later, for example when the real-data run disagrees with PLAN.md §11, gets its own commit, with a test that reproduces it.
+- A bug found later, for example when the real-data run disagrees with PLAN.md §11, goes into the commit that built the code, with a test that reproduces it.
 
 ## 4. Commits, in build order
 
 | # | Commit message | Tests |
 |---|---|---|
-| 1 | `setup: repo, requirements and test fixtures` | — |
+| 1 | `setup: repo, requirements and test data` | — |
 | 2 | `note: the checker core (checks a, b, c)` | 15 |
 | 3 | `load: read the export, stop on bad master data` | 5 |
-| 4 | `clean: the §3 rules, sessions and ledger` | 21 |
-| 5 | `tables: client and center weeks, behind, may clear and ranking` | 25 |
-| 6 | `report: the report page and the command` | 4 |
-| 7 | `cards: the note's cards` | 16 |
-| 8 | `note: remaining checks, retry, banners, log and the Claude call` | 19 |
+| 4 | `clean: the §3 rules, sessions and ledger` | 23 |
+| 5 | `tables: client and center weeks, behind, may clear and ranking` | 27 |
+| 6 | `report: the report page and the command` | 6 |
+| 7 | `cards: the note's cards` | 14 |
+| 8 | `note: remaining checks, retry, banners, log and the Claude call` | 18 |
 | — | Final review, then the one real run | — |
 | 9 | `docs: README` | — |
 
-That's 9 commits and 105 tests: 102 written first and seen failing, plus 3 smoke tests. A bug found by the final review or the real run adds its own commit. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
+That's 9 commits and 108 tests: 101 written first and seen failing (check d's nobody-behind test only once its code is removed), 4 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A fix for a bug found by the final review or the real run goes into the commit that built the code. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
 
 **Checkpoints**
 - **After commit 2:** a correct note passes, and every wrong note is rejected.
@@ -102,9 +103,9 @@ That's 9 commits and 105 tests: 102 written first and seen failing, plus 3 smoke
 - **After commit 8:** the note slot works with a fake Claude.
 - **After the final review:** the one real run on the real data. Every number in the note is checked by hand against the report (S4(3)), and one center-week is traced by hand from the raw rows (S2).
 
-### 1 · `setup: repo, requirements and test fixtures`
+### 1 · `setup: repo, requirements and test data`
 
-Adds the repo, `.gitignore`, `requirements.txt`, the virtual environment and the two fixtures. `pytest` runs, with no tests yet.
+Adds the repo, `.gitignore`, `requirements.txt`, the virtual environment and the test data. `pytest` runs, with no tests yet.
 
 ### 2 · `note: the checker core (checks a, b, c)`
 
@@ -170,9 +171,11 @@ test('keeps one of two identical rows and sets the other aside as an exact copy'
 test('keeps the newest record of a session and sets older ones aside')
 test('sets aside both records when they share an update time but differ')
 test('sets aside the whole session when its newest record is unreadable, instead of using an older one')
+test('treats an unreadable last-updated time as the newest record, instead of using an older one')
 
 # P4: 18 real sessions (43.0 h) are still "scheduled" after their start; neither delivered nor missing
 test('takes the export time as the latest last-updated time')
+test('stops when no last-updated time parses, because the export time is unknown')
 test('marks a scheduled session not recorded when it started before the export time')
 test('marks a scheduled session upcoming when it starts after the export time')
 
@@ -209,6 +212,7 @@ test('prorates authorized hours by day when the weekly rate changes midweek')
 test('counts overlapping completed time once in delivered hours')
 test('counts overlapping booked time once in scheduled hours, whatever the statuses')
 test('counts every status in scheduled hours but only completed sessions in delivered hours')
+test('counts overlapping pairs, and the delivered hours they would add if counted twice')
 
 # §5: the two parts of the gap always add up to the hours short
 test('splits hours short into not booked and booked but not delivered')
@@ -221,6 +225,9 @@ test('marks a client just below 80% as behind')
 test('does not mark a client at exactly 80% as behind')
 test('does not mark a client at exactly 80% as behind when authorized hours are prorated by day')
 test('does not mark a client just above 80% as behind')
+
+# S1: every center appears every week, and a blank says why it's blank
+test('gives a center with no authorized hours no delivered %, and does not mark it behind')
 
 # §6: time that's already delivered can't count again
 test('marks a client behind as may clear when completed plus not-recorded time reaches 80%')
@@ -249,6 +256,12 @@ test('shows hours to one decimal, never as a fraction')
 # S2: hand-worked answers on a small made-up dataset match exactly
 test('turns the hand-worked export into exactly its hand-worked tables')
 test('writes report.html with all six sections, with a note or a banner in the slot')   # smoke
+
+# S3 and §6: every number sits under the week it's for, so a count over all weeks isn't read as one week's
+test('shows the clients behind and every center week by week, with the delivered % of each week, shaded when behind')
+
+# S2: the director can see what's wrong in the export and whether it changes the numbers
+test('sorts data problems into not counted, worth a look and corrected, each with its count')
 ```
 
 ### 7 · `cards: the note's cards`
@@ -258,31 +271,29 @@ Builds `cards.build_cards`.
 # §8: the checker trusts the cards, so a wrong phrase on a card can't be caught later
 test('writes a card with exactly the right phrases for each center that is behind')
 test('leaves out the no-recorded-outcome phrase for a center that has none')
-test('writes no card for a center that is not behind')
 
 # §8: a share phrase in the wrong band is a wrong claim
 test('describes not booked when it is the larger part of the gap')
-test('describes booked but not delivered when it is the larger part of the gap')   ★
-test('puts a share of exactly 60% in "most"')   ★
-test('puts a share of exactly 90% in "almost all"')   ★
-test('uses "all" when the share is 100%')   ★
-test('describes not booked when the gap splits evenly')   ★
+test('describes booked but not delivered when it is the larger part of the gap')
+test('puts a share of exactly 60% in "most"')
+test('puts a share of exactly 90% in "almost all"')
+test('uses "all" when the share is 100%')
+test('describes not booked when the gap splits evenly')
 
 # §8: the only client numbers the note can use
 test('writes a card with exactly the right phrases for each client behind, named by ID and home center')
-test('adds "no sessions in N weeks" for a client with no sessions in any report week')
 test('adds "no sessions this week" for a client with sessions only in earlier weeks')
-test('adds the may-clear phrase for a client marked may clear')
-test('writes cards only for the top 10 clients behind')   ★
+test('writes cards only for the top 10 clients behind')
 
 # §8: the note's headline numbers
 test('writes the overall card with exactly the right phrases')
+test('counts sessions with no recorded outcome in the last week only')
 test('leaves out the on-track phrase when every center is behind')
 ```
 
 ### 8 · `note: remaining checks, retry, banners, log and the Claude call`
 
-Builds checks 0, d, e and f, `note.write_note`, the note in the report's slot, the run log, and `ask_claude`.
+Builds checks 0, d and f, narrows check a to the words the cards allow, `note.write_note`, the note in the report's slot, the run log, and `ask_claude`. `tests/conftest.py` fakes the command's Claude call in every test, so no test can reach Claude once you're signed in.
 ```
 # Check 0 (S5): a malformed reply is never shown
 test('rejects a reply that is plain text')
@@ -295,14 +306,13 @@ test('passes a note of 150 words and rejects one of 151')
 # Check d (S4(2)): the note says where to look first
 test('rejects a note whose first name is not the top-ranked center')
 test('rejects a note that names no one when someone is behind')
-test('requires the top-ranked client first when no center is behind')   ★
+test('requires the top-ranked client first when no center is behind')
 test('passes a note that names no one when nobody is behind')
 
-# Check e (§8): Claude has no data behind judgements, causes or comparisons
-test('rejects a judgement word outside a card phrase')
-test('rejects a cause word outside a card phrase')
-test('rejects a comparison word outside a card phrase')
-test('rejects "clear" outside a card phrase')
+# Check a, narrowed (S4(1)): outside card phrases and names, only "and", "Open" and punctuation
+test('rejects a judgement, cause, comparison, trend or advice outside a card phrase')
+test('rejects a name not written exactly as on its card')
+test('rejects a number not written in digits')
 
 # §8 and S5: one retry; a failed draft is never shown; the report still arrives
 test('shows the note with its count of numbers checked when the first reply passes')
@@ -333,7 +343,7 @@ All the code is in. Each commit's review saw one diff. This review reads the who
 It reports only real defects, each with evidence: the input and the wrong output, or the two places that repeat a rule. No style notes.
 
 **Each finding is checked before anything changes:**
-- A bug is real only when a new test reproduces it. That test and the fix go in their own commit (`review: …`), with the whole suite passing.
+- A bug is real only when a new test reproduces it. That test and the fix go into the commit that built the code, with the whole suite passing.
 - Repeated logic is merged into one home, with the suite passing before and after, in its own `review: …` commit.
 - A finding that doesn't hold up is dropped, with one line on why.
 - I tell you what the reviewer found, what was fixed and what was dropped.
@@ -341,7 +351,7 @@ It reports only real defects, each with evidence: the input and the wrong output
 ### The one real run
 
 1. Run the command on the real data with real credentials. It may send 2 requests, if the first draft fails and gets its retry.
-2. If a request fails because of our own bug, fix it in its own commit and run once more. Log that in PLAN.md's corrections log.
+2. If a request fails because of our own bug, fix it in the commit that built the code and run once more. Log that in PLAN.md's corrections log.
 3. Check every number in the note against the report by hand (S4(3)), and trace one center-week by hand from the raw rows (S2).
 
 ### 9 · `docs: README`

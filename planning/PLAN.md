@@ -14,7 +14,7 @@ We build two things:
 |---|---|---|---|
 | S1 | The director can **see** authorized, scheduled and delivered hours side by side for every center in every week. | The report lists every center for all 6 weeks, each with all three figures. Any blank says why it's blank. | §5, §7 |
 | S2 | The director can **trust** each hour figure, and can **see** what was set aside or corrected to get it. | Hand-worked answers on a small made-up dataset match exactly. One real center-week is traced by hand from the raw rows to the report. The report shows rows read = rows used + rows set aside, with a count for each reason. | §3, §4, §5, §7, §11 |
-| S3 | The director can **act on** a list of the centers and clients falling behind each week, and can **see** why each one is on it. | The rule is stated in one plain sentence next to the list. Each flag shows the numbers behind it, so the director could recompute it. Hand-worked tests sit just above, exactly at and just below the line. | §6, §7 |
+| S3 | The director can **act on** a list of the centers and clients falling behind last week, and can **see** why each one is on it. | The rule is stated in one plain sentence next to the list. Each flag shows the numbers behind it, so the director could recompute it. Hand-worked tests sit just above, exactly at and just below the line. | §6, §7 |
 | S4 | The director can **read** a short weekly note that says where to look first, and can **trust** every number and every "behind" claim in it. | (1) Tests feed fake replies containing an invented number, a true number attached to the wrong center, and a false "behind" claim. None of them reaches the director. (2) When anyone is behind, the note must name the top-ranked center first (outside the overall summary), or the top-ranked client when no center is behind (§6). A fake reply that leads with anyone else, or names no one, is rejected. (3) The real note at the end is checked against the report by hand. | §8 |
 | S5 | The director can **trust** that a note which fails its checks never reaches them looking like a good one, and that the report still arrives. | Tests with a malformed reply, an API error and a refusal: the director still gets the report, is told the note wasn't verified, and never sees the unchecked draft. | §7, §8 |
 | S6 | The director can **get** the report and note from a new export in one step, instead of a morning of copying and fixing numbers in a spreadsheet. | One documented command turns the export files into the report and the note. We run it on the real data at the end and show the output. | §9 |
@@ -84,7 +84,7 @@ After cleaning, the code never reads the raw CSVs again. Everything downstream u
 - **Why a percentage:** it judges 10 h and 35 h clients fairly.
 - **Why 80%:** on the real data, 90% flags every center every week, and 70% accepts 30% of care going missing.
 - **Shown with each flag:**
-  - weeks behind (out of the weeks in the report),
+  - weeks behind (out of the weeks in the report), in a week-by-week table that gives the delivered % of each week,
   - the gap split,
   - not-recorded hours,
   - **may clear** when the client's time in completed and not-recorded sessions, with overlapping time counted once, reaches 80%,
@@ -95,7 +95,7 @@ After cleaning, the code never reads the raw CSVs again. Everything downstream u
 
 `out/report.html` is a single file with light styling: a boxed note, clean tables, and highlighted rows for anyone behind, all from one CSS block.
 
-It's built only from `client_weeks`, `center_weeks` and `ledger`, and it's complete without the note.
+It's built only from `client_weeks`, `center_weeks` and `ledger`, and it's complete without the note. Under its title, it says which weeks the export covers. Each table covers one time frame, named in its heading.
 
 Sections, in order:
 1. **Note slot.** One of:
@@ -103,14 +103,15 @@ Sections, in order:
    - a banner reading "AI note failed checks: <reason>",
    - a banner reading "AI note not run: no Claude credentials".
 2. **The falling-behind rule**, in one sentence.
-3. **Centers behind last week, ranked.** Columns: authorized, scheduled, delivered, delivered %, hours short, not booked, booked but not delivered, not recorded, weeks behind. Plus a "booked over authorized" marker.
-4. **Clients behind last week, ranked.** The same columns, plus "may clear", "no sessions" and "booked over authorized" markers.
-5. **All centers × all weeks.** Authorized, scheduled and delivered hours, delivered %, and the behind flag.
-6. **Data quality.**
-   - Rows read, rows set aside by reason, and rows used.
-   - Fixes by type.
-   - Flags: not recorded; overlaps (with the hours counted once); client-weeks booked over authorized (listed).
-   - The set-aside rows, listed in a collapsed section.
+3. **Centers behind last week, ranked.** That week only: authorized, scheduled, delivered, delivered %, hours short, not booked, booked but not delivered and not recorded, and a "booked over authorized" marker.
+4. **Clients behind last week, ranked.** The same columns, plus "may clear", "no sessions" and "booked over authorized" markers. Below them, the same clients week by week: each week's delivered %, shaded when behind, and weeks behind.
+5. **All centers × all weeks.** Each center week by week: each week's delivered %, shaded when behind, and weeks behind. Then each center-week's authorized, scheduled and delivered hours.
+6. **Data quality**, as the director reads it: what's wrong in the export, and whether it changes the numbers.
+   - Rows read, sessions counted, and the rows not counted: repeats of a counted session, and rows that can't be counted.
+   - Not counted, so missing from every hour figure: each problem and how many.
+   - Counted, but worth a look: not recorded (with how many clients may clear), overlaps (with the hours counted once), and client-weeks booked over authorized (listed).
+   - Corrected, with no effect on the numbers: repeats, status spellings, durations in seconds, and blank or differing centers.
+   - The rows not counted, listed in a collapsed section.
 
 ## 8. Weekly note (deep dive)
 
@@ -126,7 +127,7 @@ Sections, in order:
 
 **Who writes what**
 - **Code** computes every fact and writes it onto cards as exact phrases, each pairing a number with its label.
-- **Claude** chooses which card phrases to use, their order after the first, how they're grouped, and the connecting words.
+- **Claude** chooses which card phrases to use, their order after the first, and how they're grouped. Between them it may write only "and", the label "Open" and the punctuation `: , ; ( ) .`
 - Claude sees only the cards and the rules, never the raw rows.
 
 **Cards**
@@ -162,11 +163,10 @@ Phrases are filled in by code. `{n}` is the number of weeks in the report.
 | # | Check | Rejects, for example |
 |---|---|---|
 | 0 | **Shape.** The reply is valid JSON that matches the schema. | Malformed text |
-| a | **Leftover numbers.** The checker ticks off every card phrase and every card name in the sentence; it never changes the reply. No digit, number word (one, two, half, third, dozen, twice, …), share word (most, majority, almost all, …), quantifier (all, every, only, none, both, …) or negation (not, no, never, n't, …) may be left unticked. These words can state a count or flip a claim, so they're allowed only inside a card phrase, such as "only Northside on track" or "no recorded outcome". A client written any other way than its card name (a bare `CL0043`, the wrong center, a made-up ID) keeps its digits and fails. | "Lakeview: 120 h short." · "Valley: 20.0 h not booked" (Valley's 20.0 h is booked but not delivered) · "Birch is not behind." · "Only Lakeview is behind." |
+| a | **Words not on the cards.** The checker ticks off every card phrase and every card name in the sentence; it never changes the reply. What's left may hold only "and", the label "Open" and the punctuation `: , ; ( ) .`. Anything else fails: a digit, a number written any other way (VI, ½, hundreds), a quantifier, a negation, a judgement, a cause, a comparison, a trend, advice, or a name written any other way than on its card (a bare `CL0043`, the wrong center, other capitals). No card holds a judgement, a cause, a trend or advice, so there's nothing to back them. Names and phrases come from each run's cards, so new centers and clients need no change. | "Lakeview: 120 h short." · "Birch is not behind." · "Only Lakeview is behind." · "Valley: 71.0 h not booked, a scheduling problem." · "NORTHSIDE is behind." |
 | b | **Ownership.** Every center or client named in a sentence owns every card phrase in that sentence. A sentence with a center or client phrase must name at least one of them. Overall phrases need no name. | "Valley: 121.0 h short." (that's Lakeview's figure) · "Its gap: 62.5 h not booked." (no name) |
 | c | **Names.** Every center or client named has a card, which means it's behind. A center that's on track may appear only inside the overall "on track" phrase. | "Northside: 50% delivered." |
 | d | **Priority.** When anyone is behind, the note must name the top-ranked center, or the top-ranked client when no center is behind, and that must be the first name in the note. Names that appear inside overall phrases (such as "only Northside on track") don't count, and a client's center in brackets, such as the "(Valley)" in `CL0043 (Valley)`, belongs to the client mention. | A note that opens with Harbor · a note that names no one |
-| e | **Word screen.** Outside card phrases, none of these appear: positive words (fine, good, well, healthy, on track, ahead, improving, recovered, clear…), causal words (because, due to, caused, as a result…), or comparison and superlative words (better, worse, more than, less than, most, least, worst, best, biggest, furthest…). The exact lists live in the tests. | "Harbor is doing fine." · "…because of staff shortages." |
 | f | **Length.** 150 words or fewer. | |
 
 **Failure handling**
@@ -185,8 +185,8 @@ Phrases are filled in by code. `{n}` is the number of weeks in the report.
 - The call is passed in as a function, so tests can use a fake.
 
 **Guarantee and limit**
-- **Guarantee:** a number reaches the director only if our code wrote it on the card of the center or client named next to it.
-- **Limit:** the word screen (check e) can miss a synonym. Numbers can't slip through.
+- **Guarantee:** every word the director reads is a card phrase, a card name, "and" or "Open". A number reaches the director only if our code wrote it on the card of the center or client named next to it, and only centers and clients that are behind are named.
+- **Limit:** Claude can't use words of its own. A draft that does gets one retry, then the banner. The note may leave out someone who is behind; the report lists everyone.
 
 ## 9. Architecture
 
@@ -282,7 +282,7 @@ These come from throwaway scripts written during planning, independently of the 
   - overlapping authorizations for one client (authorized hours would double),
   - a client moving centers (`clients.csv` has no history),
   - the insurer's own week definition (we prorate by day instead).
-- **Word screen:** check e can miss a synonym.
+- **Note wording:** Claude may write only card phrases, names, "and" and "Open", so a draft in its own words ends in the banner after one retry.
 - **Time zones:** timestamps are assumed to be local time.
 
 ## 13. Interpretations (copied into the README)
@@ -304,3 +304,8 @@ These are notes, not decisions. Where the instructions leave something open, eac
 3. **Stage 4, gap split: the two parts didn't always add up to the hours short.** I defined booked but not delivered as scheduled − delivered. For a client booked above their authorized hours, that's bigger than the hours short: 5.0 h short was split as 0.0 h not booked + 7.0 h booked but not delivered, so the note's share phrase would have been wrong too. No client-week in the real data is booked above its authorized hours, so today's numbers weren't affected. **Caught by:** me, in the end-to-end walkthrough the user asked for. **Fix:** booked but not delivered = hours short − not booked. Booking above authorized hours is flagged to the director, as the user asked.
 4. **Stage 4, "may clear" counted the same time twice.** I added delivered and not-recorded hours. When a not-recorded session sits on the same time as a completed one, recording it later adds nothing, because overlapping time counts once. CL0030 (week of 11-09) was marked "may clear" but can't clear: S101505 (not recorded) is the same Monday 08:00 slot as S101499 (completed). My reference count of 7 should have been 6. **Caught by:** me, checking the real data during the walkthrough. **Fix:** may clear uses completed plus not-recorded time, with overlapping time counted once.
 5. **Stage 4, check d had no target when no center is behind.** In such a week every note would fail check d, so the director would get a banner instead of a note in a good week. **Caught by:** me, during the walkthrough. **Fix:** check d falls back to the top-ranked client.
+6. **Stage 6, three choices were coded without a test.** In `clean`, no readable last-updated time stops the run, and an unreadable one counts as the newest record. In `tables`, a center week with no authorized hours shows no % and isn't behind. None of the three was in the test list, and I added them while writing the code instead of raising them. **Caught by:** the user, who asked why no test covered one of them. **Fix:** a hand-worked test for each, checked by removing its code and seeing it fail.
+7. **Stage 6, "weeks behind" was easy to misread.** S3 promised the lists of who's behind "each week", but §7 lists them for the last week only, and the code followed §7. On the page, "6 of 6" sat under "week of 9 Nov 2026", so it read as if it were about that week, when it counts all six. **Caught by:** the user, reviewing the first real report, who asked what "6 of 6" meant. **Fix:** S3 now says last week. Each table covers one time frame, named in its heading: the lists of who's behind give last week's figures only, and the history sits in week-by-week tables where each cell is that week's delivered %. My first fix put six weeks of marks in the same rows as one week's figures, which was just as confusing; the user caught that too.
+8. **Stage 6, data quality showed our processing labels, not what the director needs.** Lines like "status spelling: 1487" named a step in our code. They didn't say what was wrong in the export or whether it changed the numbers. **Caught by:** the user. **Fix:** the section now sorts each problem into not counted, counted but worth a look, and corrected with no effect, in plain words with its count.
+
+9. **Stage 6, the note checker let made-up words through.** I designed checks a and e as lists of words to reject, so anything not on a list passed: a made-up cause ("a scheduling problem"), a trend ("up from last week"), advice ("consider adding sessions"), a number written another way ("VI", "hundreds"), or a name in other capitals ("NORTHSIDE is behind.", a false "behind" claim). On the real cards, 35 of 47 false claims and 1,035 of 3,000 random words slipped into the correct note were shown. Numbers written in digits were safe: no changed digit or swapped phrase got through. **Caught by:** the independent review, which found the capitals case, then the user, who asked why a wrong "behind" could ever be shown and had the checker audited. **Fix:** check a now allows only "and", "Open" and punctuation outside card phrases and names, and check e is gone, since every word it listed now fails check a. Rerun, 0 of 47 false claims and 1 of 3,000 random words (the allowed "Open") were shown, and all 2,000 random correct notes still passed.
