@@ -147,6 +147,11 @@ def with_weeks_behind_and_rank(rows: list, id_of) -> tuple:
                  for row in rows)
 
 
+def ranked(rows, week: date) -> list:
+    """Those behind in the given week, in rank order."""
+    return sorted((row for row in rows if row.week == week and row.rank), key=lambda row: row.rank)
+
+
 def authorized_hours(client_id: str, week: date, authorizations: tuple[Authorization, ...]) -> Fraction:
     # P8: each day gets 1/7 of whichever weekly rate is active that day.
     days = [week + timedelta(days=i) for i in range(7)]

@@ -15,7 +15,7 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 | `tables.py` | Builds the client and center tables, with proration, overlaps, flags and ranking. | `build_tables(export, cleaned) -> Tables`, holding `weeks`, `client_weeks` and `center_weeks` |
 | `cards.py` | Writes the note's cards for the last week. | `build_cards(tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
 | `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask) -> NoteOutcome` · `ask_claude(prompt) -> str` |
-| `report.py` | Writes the report page and formats numbers for display. | `render(tables, cleaned, outcome) -> str` |
+| `report.py` | Writes the report page and formats numbers for display. | `render(export, cleaned, tables, outcome) -> str` |
 | `__main__.py` | The one command. | `python -m session_report --data data --out out` |
 
 `write_note` takes the Claude call as its `ask` argument, so tests pass in a fake and only the final run uses `ask_claude`.
@@ -84,15 +84,15 @@ Rules that apply throughout:
 | 1 | `setup: repo, requirements and test data` | — |
 | 2 | `note: the checker core (checks a, b, c)` | 15 |
 | 3 | `load: read the export, stop on bad master data` | 5 |
-| 4 | `clean: the §3 rules, sessions and ledger` | 21 |
-| 5 | `tables: client and center weeks, behind, may clear and ranking` | 25 |
-| 6 | `report: the report page and the command` | 4 |
+| 4 | `clean: the §3 rules, sessions and ledger` | 23 |
+| 5 | `tables: client and center weeks, behind, may clear and ranking` | 27 |
+| 6 | `report: the report page and the command` | 6 |
 | 7 | `cards: the note's cards` | 16 |
 | 8 | `note: remaining checks, retry, banners, log and the Claude call` | 19 |
 | — | Final review, then the one real run | — |
 | 9 | `docs: README` | — |
 
-That's 9 commits and 105 tests: 102 written first and seen failing, plus 3 smoke tests. A bug found by the final review or the real run adds its own commit. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
+That's 9 commits and 111 tests: 105 written first and seen failing, 3 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A bug found by the final review or the real run adds its own commit. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
 
 **Checkpoints**
 - **After commit 2:** a correct note passes, and every wrong note is rejected.
@@ -170,9 +170,11 @@ test('keeps one of two identical rows and sets the other aside as an exact copy'
 test('keeps the newest record of a session and sets older ones aside')
 test('sets aside both records when they share an update time but differ')
 test('sets aside the whole session when its newest record is unreadable, instead of using an older one')
+test('treats an unreadable last-updated time as the newest record, instead of using an older one')
 
 # P4: 18 real sessions (43.0 h) are still "scheduled" after their start; neither delivered nor missing
 test('takes the export time as the latest last-updated time')
+test('stops when no last-updated time parses, because the export time is unknown')
 test('marks a scheduled session not recorded when it started before the export time')
 test('marks a scheduled session upcoming when it starts after the export time')
 
@@ -209,6 +211,7 @@ test('prorates authorized hours by day when the weekly rate changes midweek')
 test('counts overlapping completed time once in delivered hours')
 test('counts overlapping booked time once in scheduled hours, whatever the statuses')
 test('counts every status in scheduled hours but only completed sessions in delivered hours')
+test('counts overlapping pairs, and the delivered hours they would add if counted twice')
 
 # §5: the two parts of the gap always add up to the hours short
 test('splits hours short into not booked and booked but not delivered')
@@ -221,6 +224,9 @@ test('marks a client just below 80% as behind')
 test('does not mark a client at exactly 80% as behind')
 test('does not mark a client at exactly 80% as behind when authorized hours are prorated by day')
 test('does not mark a client just above 80% as behind')
+
+# S1: every center appears every week, and a blank says why it's blank
+test('gives a center with no authorized hours no delivered %, and does not mark it behind')
 
 # §6: time that's already delivered can't count again
 test('marks a client behind as may clear when completed plus not-recorded time reaches 80%')
@@ -249,6 +255,12 @@ test('shows hours to one decimal, never as a fraction')
 # S2: hand-worked answers on a small made-up dataset match exactly
 test('turns the hand-worked export into exactly its hand-worked tables')
 test('writes report.html with all six sections, with a note or a banner in the slot')   # smoke
+
+# S3 and §6: every number sits under the week it's for, so a count over all weeks isn't read as one week's
+test('shows the clients behind and every center week by week, with the delivered % of each week, shaded when behind')
+
+# S2: the director can see what's wrong in the export and whether it changes the numbers
+test('sorts data problems into not counted, worth a look and corrected, each with its count')
 ```
 
 ### 7 · `cards: the note's cards`
