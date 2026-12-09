@@ -46,6 +46,11 @@ tr.behind td, td.behind { background: #fdecea; }
 .label { color: #555; font-size: 0.85rem; }
 .banner { border: 1px solid #e0a800; border-radius: 6px; padding: 0.75rem 1rem; background: #fff8e1; }
 .rule { font-weight: 600; }
+#region { position: sticky; top: 0; z-index: 1; background: #fff; padding: 0.5rem 0; }
+.filter { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 1rem;
+  border: 1px solid #bbb; border-radius: 6px; background: #f7f9fc; }
+.filter label { font-weight: 600; }
+.filter select { font: inherit; padding: 0.3rem 0.6rem; border: 1px solid #999; border-radius: 4px; background: #fff; }
 """
 # §7: the region filter only hides rows; every number on the page is the one Python wrote.
 FILTER_SCRIPT = """
@@ -144,9 +149,11 @@ def render(export: Export, cleaned: Cleaned, tables: Tables, outcome: NoteOutcom
 
 def region_filter(regions) -> str:
     options = "".join(f"<option>{escape(region)}</option>" for region in sorted(set(regions)))
-    return section(
-        "region", "Region",
-        f"<select id='region-filter' autocomplete='off'><option value=''>All regions</option>{options}</select>",
+    return (
+        "<section id='region'><div class='filter'><label for='region-filter'>Filter by region</label>"
+        f"<select id='region-filter' autocomplete='off'><option value=''>All regions</option>{options}</select>"
+        "<span class='label'>Narrows the tables below. The note and data quality always cover all regions.</span>"
+        "</div></section>"
     )
 
 

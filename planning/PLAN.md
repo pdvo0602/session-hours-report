@@ -105,7 +105,7 @@ Sections, in order:
    - the checked note, labelled "AI draft · N numbers checked ✓",
    - a banner reading "AI note failed checks: <reason>",
    - a banner reading "AI note not run: no Claude credentials".
-2. **Region filter**, right under the note: "All regions", then each region A–Z. Picking a region hides the other regions' rows in sections 4–6 and changes no number. A table left with no rows says "None in this region." The note, the rule and data quality always cover all regions. Without JavaScript, every row shows.
+2. **Region filter**, right under the note, in a bar labelled "Filter by region" that stays at the top of the screen while scrolling and says what it narrows: "All regions", then each region A–Z. Picking a region hides the other regions' rows in sections 4–6 and changes no number. A table left with no rows says "None in this region." The note, the rule and data quality always cover all regions. Without JavaScript, every row shows.
 3. **The falling-behind rule**, in one sentence.
 4. **Centers behind last week, ranked.** That week only: authorized, scheduled, delivered, delivered %, hours short, not booked, booked but not delivered and not recorded, and a "booked over authorized" marker.
 5. **Clients behind last week, ranked.** The same columns, plus "may clear", "no sessions" and "booked over authorized" markers. Below them, the same clients week by week: each week's delivered %, shaded when behind, and weeks behind.
