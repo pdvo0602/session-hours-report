@@ -10,12 +10,12 @@ The package is `session_report/`, laid out as in PLAN.md §9.
 
 | File | What it does | Main entry point |
 |---|---|---|
-| `load.py` | Reads the five CSVs as text. Stops on a missing file or column, or on a bad master-data row. | `load(data_dir) -> Export` |
+| `load.py` | Reads the five CSVs as text, with each center's region spelled one way. Stops on a missing file or column, or on a bad master-data row. | `load(data_dir) -> Export` |
 | `clean.py` | Applies the §3 rules to the session rows. | `clean(export) -> Cleaned`, holding `sessions`, `ledger` and `export_time` |
 | `tables.py` | Builds the client and center tables, with proration, overlaps, flags and ranking. | `build_tables(export, cleaned) -> Tables`, holding `weeks`, `client_weeks` and `center_weeks` |
 | `cards.py` | Writes the note's cards for the last week. | `build_cards(export, cleaned, tables) -> Cards`: the overall card, center and client cards, every name in the data, and the ranking |
 | `note.py` | Runs the checks, the retry and the banners, writes the log, and makes the real Claude call. | `check(reply, cards) -> CheckResult` · `write_note(cards, ask, log_path) -> NoteOutcome` · `ask_claude(prompt) -> str` |
-| `report.py` | Writes the report page and formats numbers for display. | `render(export, cleaned, tables, outcome) -> str` |
+| `report.py` | Writes the report page, with the region filter, and formats numbers for display. | `render(export, cleaned, tables, outcome) -> str` |
 | `__main__.py` | The one command. | `python -m session_report --data data --out out` |
 
 `write_note` takes the Claude call as its `ask` argument, so tests pass in a fake and only the final run uses `ask_claude`.
@@ -37,7 +37,7 @@ python3 -m venv .venv
 ```
 
 - **`.gitignore`:** `out/`, `.venv/`, `__pycache__/`, `.pytest_cache/`, `.DS_Store`, `instructions.md` and `instructions.pdf`. The last two are the exercise packet, not our work.
-- **GitHub:** the public repo `session-hours-report`. `main` holds only the `planning/` docs. Commits 1 to 9 go on the `build` branch, each pushed with a link to its diff, and the pull request into `main` opens after commit 9.
+- **GitHub:** the public repo `session-hours-report`. `main` holds only the `planning/` docs. Commits 1 to 9 go on the `build` branch, each pushed with a link to its diff, and the pull request into `main` opens after commit 9. Commits 10 and 11 (the region filter) go on the `region-filter` branch the same way, with a pull request after commit 11.
 - **`data/` is committed unchanged,** so the command runs from a fresh clone.
 - **Credentials for the real call (after the final review) are set by you.** Run `ant auth login`, or set `ANTHROPIC_API_KEY`. Neither is set up on this machine yet.
 
@@ -46,6 +46,7 @@ python3 -m venv .venv
 **One commit per file, in build order,** with two exceptions:
 - `note.py` takes two commits. Its checker core is the riskiest part, so it's built first; the rest comes after the report.
 - `report.py` and `__main__.py` share one commit, because `__main__` is a few lines of glue.
+- The region filter changes `load.py` and `report.py` in one commit, because the filter needs both and each change is a few lines.
 
 For each commit:
 1. **Write all of its tests** (listed in §4).
@@ -92,8 +93,10 @@ Rules that apply throughout:
 | 8 | `note: remaining checks, retry, banners, log and the Claude call` | 18 |
 | — | Final review, then the one real run | — |
 | 9 | `docs: README` | — |
+| 10 | `plan: region filter` | — |
+| 11 | `report: filter by region` | 4 |
 
-That's 9 commits and 108 tests: 101 written first and seen failing (check d's nobody-behind test only once its code is removed), 4 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. A fix for a bug found by the final review or the real run goes into the commit that built the code. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
+That's 9 commits and 108 tests: 101 written first and seen failing (check d's nobody-behind test only once its code is removed), 4 added after their code and seen failing when that code is removed (PLAN.md §14), plus 3 smoke tests. The region filter (commits 10 and 11) adds 4 tests, written first and seen failing, for 112. A fix for a bug found by the final review or the real run goes into the commit that built the code. Inside each commit, the tests are grouped by the rule they protect, with a `#` line giving the rule and why it matters.
 
 **Checkpoints**
 - **After commit 2:** a correct note passes, and every wrong note is rejected.
@@ -359,3 +362,29 @@ It reports only real defects, each with evidence: the input and the wrong output
 ### 9 · `docs: README`
 
 Covers everything in PLAN.md §10's README list.
+
+### 10 · `plan: region filter`
+
+The director asked for a filter by region. PLAN.md gets S7, the region spelling rule (§3), the region's definition (§5), the filter as report section 2 (§7), the page's one script (§9) and the limits (§12). WALKTHROUGH.md gives the sample centers their regions.
+
+### 11 · `report: filter by region`
+
+`load.py` reads each center's region, spelled one way, into `Export.center_regions`. `report.py` tags each row of the lists of who's behind and all centers with its region, and adds the filter under the note. The four tests that build an `Export` by hand get `center_regions` in their setup, and nothing else changes in them. One README line covers the filter.
+```
+# §3: a blank region would drop a center from every region's view
+test('stops on a center with a blank region')
+
+# §3: "north " and "North" are one region, so the filter never shows half of one
+test('reads one spelling per region, whatever its capitals and spaces')
+
+# §7 and S7: the director picks a region right under the note
+test('puts the region filter right under the note, with All regions, then each region A–Z')
+
+# S7: a region shows only its own centers and clients, with numbers unchanged
+test('tags each row in the lists of who is behind and all centers with its home center region, and no other row')
+```
+
+**Checked by hand in the browser,** since pytest can't run the script:
+- On the real data, each region shows exactly the rows of its centers (§3) on the all-regions page, with the same numbers.
+- On the sample export with North picked, the centers behind say "None in this region." (WALKTHROUGH.md §4).
+- With JavaScript off, every row shows.

@@ -18,6 +18,7 @@ We build two things:
 | S4 | The director can **read** a short weekly note that says where to look first, and can **trust** every number and every "behind" claim in it. | (1) Tests feed fake replies containing an invented number, a true number attached to the wrong center, and a false "behind" claim. None of them reaches the director. (2) When anyone is behind, the note must name the top-ranked center first (outside the overall summary), or the top-ranked client when no center is behind (§6). A fake reply that leads with anyone else, or names no one, is rejected. (3) The real note at the end is checked against the report by hand. | §8 |
 | S5 | The director can **trust** that a note which fails its checks never reaches them looking like a good one, and that the report still arrives. | Tests with a malformed reply, an API error and a refusal: the director still gets the report, is told the note wasn't verified, and never sees the unchecked draft. | §7, §8 |
 | S6 | The director can **get** the report and note from a new export in one step, instead of a morning of copying and fixing numbers in a spreadsheet. | One documented command turns the export files into the report and the note. We run it on the real data at the end and show the output. | §9 |
+| S7 | The director can **filter** the report to one region. | Picking a region shows only that region's centers and clients in the lists of who's behind and in all centers, with every number unchanged. Tests check that each of those rows carries its home center's region. The filter is checked by hand in the browser on the real data. | §3, §5, §7 |
 
 ## 3. Data rules
 
@@ -25,6 +26,7 @@ We build two things:
 - The files in `data/` are read as text and never edited.
 - **A missing file or column stops the run** with an error.
 - **A bad row in `centers`, `clients`, `therapists` or `authorizations` also stops the run.** These files are master data, so dropping one of their rows would silently drop a client or an authorization. A bad row has a blank field, a duplicate ID, an ID that points to nothing, or a date or number that won't parse.
+- **Each region is spelled one way.** A center's region is trimmed, its inner spaces are collapsed, and it's title-cased, so `NORTH `, ` north` and `North` are one region. A blank region stops the run, like any blank master-data field.
 - Each rule that handles a session row does exactly one thing:
   - **Fix:** correct the value and count the fix.
   - **Set aside:** keep the row out of every hour figure and record the reason.
@@ -45,7 +47,7 @@ We build two things:
 | P8 | Seven authorizations change partway through a week: the old one ends Tue 10-27 and the new one starts Wed 10-28. | **Prorate by day:** each day gets 1/7 of whichever weekly rate is active that day. For CL0023 in the week of 10-26: 20×2/7 + 30×5/7 = 190/7 ≈ 27.1 h. | Calc |
 | P9 | The same client is booked at overlapping times in 401 pairs of sessions, 159 of them at the same start time. | **Count the client's time once:** take the union of the time intervals within each client-week. For scheduled hours this covers all sessions; for delivered hours, completed sessions only. The data-quality section shows the overlap count and the hours removed. | Calc + Flag |
 
-**Checked and clean in this export:** the four master files have no blanks and no duplicate IDs, and every ID they reference exists. Authorizations have no gaps or overlaps. Every timestamp parses. Every session falls inside the window, and none is on a Sunday. There are no unknown therapists.
+**Checked and clean in this export:** the four master files have no blanks and no duplicate IDs, and every ID they reference exists. Authorizations have no gaps or overlaps. Every timestamp parses. Every session falls inside the window, and none is on a Sunday. There are no unknown therapists. Regions are spelled one way: East (Eastgate, Lakeview), North (Northside, Valley) and South (Harbor).
 
 ## 4. Clean data shape
 
@@ -63,6 +65,7 @@ After cleaning, the code never reads the raw CSVs again. Everything downstream u
 - **Week:** Monday to Sunday, named by its Monday. A session belongs to the week its start falls in. The report covers every week from the first session's week to the last (6 weeks here).
 - **Export time:** the latest `last_updated` in `sessions.csv`.
 - **Center:** the client's home center.
+- **Region:** the region of the client's home center, from `centers.csv`.
 - **Authorized hours:** prorated by day (P8). A center's figure is the sum of its clients'.
 - **Scheduled hours:** the client's booked time across every status, with overlapping time counted once.
 - **Delivered hours:** the client's time in completed sessions, with overlapping time counted once.
@@ -102,11 +105,12 @@ Sections, in order:
    - the checked note, labelled "AI draft · N numbers checked ✓",
    - a banner reading "AI note failed checks: <reason>",
    - a banner reading "AI note not run: no Claude credentials".
-2. **The falling-behind rule**, in one sentence.
-3. **Centers behind last week, ranked.** That week only: authorized, scheduled, delivered, delivered %, hours short, not booked, booked but not delivered and not recorded, and a "booked over authorized" marker.
-4. **Clients behind last week, ranked.** The same columns, plus "may clear", "no sessions" and "booked over authorized" markers. Below them, the same clients week by week: each week's delivered %, shaded when behind, and weeks behind.
-5. **All centers × all weeks.** Each center week by week: each week's delivered %, shaded when behind, and weeks behind. Then each center-week's authorized, scheduled and delivered hours.
-6. **Data quality**, as the director reads it: what's wrong in the export, and whether it changes the numbers.
+2. **Region filter**, right under the note: "All regions", then each region A–Z. Picking a region hides the other regions' rows in sections 4–6 and changes no number. A table left with no rows says "None in this region." The note, the rule and data quality always cover all regions. Without JavaScript, every row shows.
+3. **The falling-behind rule**, in one sentence.
+4. **Centers behind last week, ranked.** That week only: authorized, scheduled, delivered, delivered %, hours short, not booked, booked but not delivered and not recorded, and a "booked over authorized" marker.
+5. **Clients behind last week, ranked.** The same columns, plus "may clear", "no sessions" and "booked over authorized" markers. Below them, the same clients week by week: each week's delivered %, shaded when behind, and weeks behind.
+6. **All centers × all weeks.** Each center week by week: each week's delivered %, shaded when behind, and weeks behind. Then each center-week's authorized, scheduled and delivered hours.
+7. **Data quality**, as the director reads it: what's wrong in the export, and whether it changes the numbers.
    - Rows read, sessions counted, and the rows not counted: repeats of a counted session, and rows that can't be counted.
    - Not counted, so missing from every hour figure: each problem and how many.
    - Counted, but worth a look: not recorded (with how many clients may clear), overlaps (with the hours counted once), and client-weeks booked over authorized (listed).
@@ -190,7 +194,7 @@ Phrases are filled in by code. `{n}` is the number of weeks in the report.
 
 ## 9. Architecture
 
-**Stack:** Python 3.10. All logic uses the standard library. The only dependencies are `anthropic` (for the note) and `pytest` (for tests). There's no pandas, no server and no database, and every run starts from scratch.
+**Stack:** Python 3.10. All logic uses the standard library. The only dependencies are `anthropic` (for the note) and `pytest` (for tests). There's no pandas, no server and no database, and every run starts from scratch. The page carries one small script, which only hides rows for the region filter; every number comes from Python.
 
 ```
 session-hours-report/
@@ -202,7 +206,7 @@ session-hours-report/
     tables.py            client_weeks, center_weeks: proration, overlaps counted once, flags, ranking
     cards.py             §8 cards for the last week
     note.py              ask Claude → checks 0–f → retry once → note or banner; write out/note_log.json
-    report.py            out/report.html
+    report.py            out/report.html, with the region filter
   tests/                 one test file per module; Claude is faked
   out/                   generated, ignored by git
   planning/              PLAN.md, WALKTHROUGH.md, implementation_plan.md
@@ -276,12 +280,13 @@ These come from throwaway scripts written during planning, independently of the 
 ## 12. Out of scope and known limits
 
 - **Pipeline work:** merging several exports, keeping history, scheduling runs.
-- **Interface:** anything beyond light styling.
-- **Note:** no advice, and no change since last week.
+- **Interface:** anything beyond light styling and the region filter.
+- **Note:** no advice, and no change since last week. It always covers all regions, so with a region picked it can name centers and clients the page hides.
 - **Not in this data, so not handled:**
   - overlapping authorizations for one client (authorized hours would double),
   - a client moving centers (`clients.csv` has no history),
-  - the insurer's own week definition (we prorate by day instead).
+  - the insurer's own week definition (we prorate by day instead),
+  - one region spelled with different words, such as `Northeast` and `North East` (they stay two regions).
 - **Note wording:** outside card phrases, only numbers, shares, quantifiers, negations and names are checked. A made-up cause or judgement with none of those would be shown.
 - **Time zones:** timestamps are assumed to be local time.
 
