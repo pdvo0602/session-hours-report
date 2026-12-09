@@ -34,7 +34,8 @@ def session(client_id, start, minutes, status="completed"):
 
 
 def tables_for(sessions, authorizations, center_names={"C1": "Alder"}):
-    export = Export(center_names, HOME_CENTERS, tuple(authorizations), sessions=())
+    export = Export(center_names, HOME_CENTERS, tuple(authorizations), sessions=(),
+                    center_regions={center_id: "North" for center_id in center_names})
     return build_tables(export, Cleaned(tuple(sessions), (), datetime(2026, 11, 30)))
 
 

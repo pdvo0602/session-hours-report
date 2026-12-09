@@ -36,6 +36,7 @@ def clean_made_up(*rows):
             Authorization("CL02", Fraction(10), date(2026, 11, 11), date(2027, 3, 31)),  # starts Wed 11 Nov
         ),
         sessions=tuple(RawRow(line, values) for line, values in enumerate(rows, start=2)),
+        center_regions={"C1": "North", "C2": "South"},
     ))
 
 

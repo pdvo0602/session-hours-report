@@ -1,6 +1,6 @@
 # Session Hours by Center
 
-One command turns the CSV exports into `out/report.html`, with a weekly note that Claude drafts and code checks. It needs Python 3.10+; without Claude credentials, it skips the note.
+One command turns the CSV exports into `out/report.html`, with a weekly note that Claude drafts and code checks. It needs Python 3.10+; without Claude credentials, it skips the note. A region filter under the note narrows the lists of who's behind and all centers to one region; the note and data quality always cover all regions.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 brew install anthropics/tap/ant && ant auth login   # sign in to Claude, for the note

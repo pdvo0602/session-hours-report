@@ -6,7 +6,7 @@ from pathlib import Path
 
 # The columns we read from each file. In the four master files, the first column is the ID.
 COLUMNS = {
-    "centers.csv": ("center_id", "center_name"),
+    "centers.csv": ("center_id", "center_name", "region"),
     "clients.csv": ("client_id", "home_center_id"),
     "therapists.csv": ("therapist_id", "home_center_id"),
     "authorizations.csv": ("authorization_id", "client_id", "authorized_hours_per_week", "start_date", "end_date"),
@@ -42,6 +42,7 @@ class Export:
     home_centers: dict[str, str]
     authorizations: tuple[Authorization, ...]
     sessions: tuple[RawRow, ...]
+    center_regions: dict[str, str]
 
 
 def load(data_dir) -> Export:
@@ -49,12 +50,15 @@ def load(data_dir) -> Export:
     for file in MASTER_FILES:
         check_rows(file, rows[file])
     center_names = {row.values["center_id"]: row.values["center_name"] for row in rows["centers.csv"]}
+    # §3: each region is spelled one way, so "NORTH " and "North" are one region, not half of one each
+    center_regions = {row.values["center_id"]: " ".join(row.values["region"].split()).title()
+                      for row in rows["centers.csv"]}
     home_centers = {row.values["client_id"]: row.values["home_center_id"] for row in rows["clients.csv"]}
     check_references("clients.csv", rows["clients.csv"], "home_center_id", center_names, "centers.csv")
     check_references("therapists.csv", rows["therapists.csv"], "home_center_id", center_names, "centers.csv")
     check_references("authorizations.csv", rows["authorizations.csv"], "client_id", home_centers, "clients.csv")
     authorizations = tuple(to_authorization(row) for row in rows["authorizations.csv"])
-    return Export(center_names, home_centers, authorizations, tuple(rows["sessions.csv"]))
+    return Export(center_names, home_centers, authorizations, tuple(rows["sessions.csv"]), center_regions)
 
 
 def read_csv(path: Path) -> list[RawRow]:
