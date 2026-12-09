@@ -10,7 +10,7 @@ Every number was worked by hand and then recomputed by a throwaway script; they 
 
 ## 1. The export
 
-**centers:** C1 Alder · C2 Birch
+**centers:** C1 Alder (North) · C2 Birch (South)
 **clients:** CL01, CL02 → Alder · CL03, CL04, CL05 → Birch
 **therapists:** T1–T3. No figure uses them.
 
@@ -168,15 +168,19 @@ Built from the tables only. Last week = W2.
 
 **① Note slot.** See §5.5.
 
-**② Rule.** A center or client is behind when it delivered less than 80% of its authorized hours that week.
+**② Region filter.** All regions · North · South. Picking a region hides the other region's rows in ④–⑥, and no number changes:
+- **North** (Alder, CL01, CL02): ④ None in this region. ⑤ CL01 (Alder). ⑥ Alder.
+- **South** (Birch, CL03, CL04, CL05): ④ Birch. ⑤ CL03, CL04, CL05. ⑥ Birch.
 
-**③ Centers behind, week of 9 Nov 2026**
+**③ Rule.** A center or client is behind when it delivered less than 80% of its authorized hours that week.
+
+**④ Centers behind, week of 9 Nov 2026**
 
 | center | auth | sched | deliv | deliv % | short | not booked | booked not deliv | not recorded | weeks behind | markers |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Birch | 32.0 | 21.0 | 14.0 | 43% | 18.0 | 13.0 | 5.0 | 6.0 | 2 of 2 | booked 2.0 h over authorized |
 
-**④ Clients behind, week of 9 Nov 2026**
+**⑤ Clients behind, week of 9 Nov 2026**
 
 | client | auth | sched | deliv | deliv % | short | not booked | booked not deliv | not recorded | weeks behind | markers |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -185,7 +189,7 @@ Built from the tables only. Last week = W2.
 | CL05 (Birch) | 14.0 | 9.0 | 9.0 | 64% | 5.0 | 5.0 | 0.0 | 3.0 | 1 of 2 | |
 | CL01 (Alder) | 14.0 | 12.0 | 10.0 | 71% | 4.0 | 2.0 | 2.0 | 0.0 | 2 of 2 | |
 
-**⑤ All centers, all weeks**
+**⑥ All centers, all weeks**
 
 | center | week | auth | sched | deliv | deliv % | behind |
 |---|---|---|---|---|---|---|
@@ -194,7 +198,7 @@ Built from the tables only. Last week = W2.
 | Birch | 2 Nov | 18.0 | 8.0 | 6.0 | 33% | ● |
 | Birch | 9 Nov | 32.0 | 21.0 | 14.0 | 43% | ● |
 
-**⑥ Data quality**
+**⑦ Data quality**
 - **Rows:** 39 read = 29 used + 10 set aside:
   - exact copy 1
   - older record 1
@@ -300,7 +304,7 @@ Not caught, by design: wording with no number, such as "Birch is doing fine." (P
 | fails twice · API error · refusal | banner "AI note failed checks: <reason>"; the draft is never shown |
 | no Claude credentials | banner "AI note not run" |
 
-Sections ②–⑥ are the same in every case. Every run is recorded in `out/note_log.json`: the cards, each reply, and each check result.
+Sections ②–⑦ are the same in every case. Every run is recorded in `out/note_log.json`: the cards, each reply, and each check result.
 
 ---
 

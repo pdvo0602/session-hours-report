@@ -40,6 +40,20 @@ def test_stops_on_a_master_data_id_that_points_to_nothing(export_dir):
         load(export_dir)
 
 
+# §3: a blank region would drop a center from every region's view
+def test_stops_on_a_center_with_a_blank_region(export_dir):
+    edit(export_dir / "centers.csv", "C2,Birch,South", "C2,Birch, ")
+    with stops_with("centers.csv line 3: blank region"):
+        load(export_dir)
+
+
+# §3: "north " and "North" are one region, so the filter never shows half of one
+def test_reads_one_spelling_per_region_whatever_its_capitals_and_spaces(export_dir):
+    edit(export_dir / "centers.csv", "C1,Alder,North", "C1,Alder,NORTH  EAST ")
+    edit(export_dir / "centers.csv", "C2,Birch,South", "C2,Birch, north east")
+    assert load(export_dir).center_regions == {"C1": "North East", "C2": "North East"}
+
+
 def test_stops_on_a_master_data_date_or_number_that_does_not_parse(export_dir):
     authorizations = export_dir / "authorizations.csv"
     edit(authorizations, "AU4,CL03,8,", "AU4,CL03,eight,")

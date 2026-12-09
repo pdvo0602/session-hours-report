@@ -36,6 +36,7 @@ def cards_for(sessions, client_ids):
             Authorization(client_id, Fraction(10), date(2026, 10, 1), date(2027, 3, 31)) for client_id in client_ids
         ),
         sessions=(),
+        center_regions={"C1": "North"},
     )
     cleaned = Cleaned(tuple(sessions), ledger=(), export_time=datetime(2026, 11, 30))
     return build_cards(export, cleaned, build_tables(export, cleaned))

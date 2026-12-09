@@ -46,6 +46,29 @@ tr.behind td, td.behind { background: #fdecea; }
 .label { color: #555; font-size: 0.85rem; }
 .banner { border: 1px solid #e0a800; border-radius: 6px; padding: 0.75rem 1rem; background: #fff8e1; }
 .rule { font-weight: 600; }
+#region { position: sticky; top: 0; z-index: 1; background: #fff; padding: 0.5rem 0; }
+.filter { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.6rem 1rem;
+  border: 1px solid #bbb; border-radius: 6px; background: #f7f9fc; }
+.filter label { font-weight: 600; }
+.filter select { font: inherit; padding: 0.3rem 0.6rem; border: 1px solid #999; border-radius: 4px; background: #fff; }
+"""
+# §7: the region filter only hides rows; every number on the page is the one Python wrote.
+FILTER_SCRIPT = """
+const filter = document.getElementById('region-filter');
+filter.addEventListener('change', () => {
+  for (const row of document.querySelectorAll('tr[data-region]')) {
+    row.hidden = filter.value !== '' && row.dataset.region !== filter.value;
+  }
+  for (const table of document.querySelectorAll('table')) {
+    const rows = [...table.querySelectorAll('tr[data-region]')];
+    if (rows.length === 0) continue;
+    if (!table.nextElementSibling?.classList.contains('none-in-region')) {
+      table.insertAdjacentHTML('afterend', "<p class='none-in-region'>None in this region.</p>");
+    }
+    table.hidden = rows.every(row => row.hidden);
+    table.nextElementSibling.hidden = !table.hidden;
+  }
+});
 """
 
 
@@ -89,6 +112,9 @@ def render(export: Export, cleaned: Cleaned, tables: Tables, outcome: NoteOutcom
     def name_of_client(row):
         return client_name(row.client_id, export.center_names[row.center_id])
 
+    def region_of(row):
+        return export.center_regions[row.center_id]
+
     clients_behind = ranked(tables.client_weeks, last_week)
     title = f"Session hours by center · week of {day(last_week)}"
     covers = (
@@ -97,25 +123,37 @@ def render(export: Export, cleaned: Cleaned, tables: Tables, outcome: NoteOutcom
     )
     sections = [
         note_slot(outcome),
+        region_filter(export.center_regions.values()),
         section("rule", "Falling behind", f"<p class='rule'>{RULE}</p>"),
         section(
             "centers-behind", f"Centers behind in the week of {day(last_week)}",
-            behind_table("center", ranked(tables.center_weeks, last_week), name_of_center, lambda row: []),
+            behind_table("center", ranked(tables.center_weeks, last_week), name_of_center, region_of,
+                         lambda row: []),
         ),
         section(
             "clients-behind", f"Clients behind in the week of {day(last_week)}",
-            behind_table("client", clients_behind, name_of_client, client_markers)
+            behind_table("client", clients_behind, name_of_client, region_of, client_markers)
             + (f"<h3>The same clients, week by week</h3>"
-               f"{week_grid('client', clients_behind, tables.client_weeks, weeks, name_of_client)}"
+               f"{week_grid('client', clients_behind, tables.client_weeks, weeks, name_of_client, region_of)}"
                if clients_behind else ""),
         ),
-        all_centers_section(export, tables, name_of_center),
+        all_centers_section(export, tables, name_of_center, region_of),
         data_quality_section(export, cleaned, tables, name_of_client),
     ]
     return (
         f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{escape(title)}</title>"
         f"<style>{CSS}</style></head><body><h1>{escape(title)}</h1><p class='label'>{escape(covers)}</p>"
-        f"{''.join(sections)}</body></html>"
+        f"{''.join(sections)}<script>{FILTER_SCRIPT}</script></body></html>"
+    )
+
+
+def region_filter(regions) -> str:
+    options = "".join(f"<option>{escape(region)}</option>" for region in sorted(set(regions)))
+    return (
+        "<section id='region'><div class='filter'><label for='region-filter'>Filter by region</label>"
+        f"<select id='region-filter' autocomplete='off'><option value=''>All regions</option>{options}</select>"
+        "<span class='label'>Narrows the tables below. The note and data quality always cover all regions.</span>"
+        "</div></section>"
     )
 
 
@@ -127,17 +165,17 @@ def note_slot(outcome: NoteOutcome) -> str:
     return section("note", "Weekly note", f"<div class='note'><p class='label'>{label}</p><ul>{bullets}</ul></div>")
 
 
-def behind_table(kind, rows, name_of, extra_markers) -> str:
+def behind_table(kind, rows, name_of, region_of, extra_markers) -> str:
     if not rows:
         return f"<p>No {kind} is behind.</p>"
     cells = [
         [name_of(row), *figure_cells(row.figures), " · ".join(extra_markers(row) + over_booked_marker(row.figures))]
         for row in rows
     ]
-    return table((kind, *FIGURE_COLUMNS, "markers"), cells, [True] * len(cells))
+    return table((kind, *FIGURE_COLUMNS, "markers"), cells, [True] * len(cells), list(map(region_of, rows)))
 
 
-def week_grid(kind, rows, all_rows, weeks, name_of) -> str:
+def week_grid(kind, rows, all_rows, weeks, name_of, region_of) -> str:
     """One row per center or client in `rows`, with its delivered % in each report week and its weeks behind."""
     by_name_and_week = {(name_of(row), row.week): row for row in all_rows}
     cells = [
@@ -146,7 +184,7 @@ def week_grid(kind, rows, all_rows, weeks, name_of) -> str:
         for row in rows
     ]
     headers = (kind, *(day(week, with_year=False) for week in weeks), "weeks behind")
-    return f"<p class='label'>{GRID_KEY}</p>{table(headers, cells, [False] * len(cells))}"
+    return f"<p class='label'>{GRID_KEY}</p>{table(headers, cells, [False] * len(cells), list(map(region_of, rows)))}"
 
 
 def week_cell(row):
@@ -176,7 +214,7 @@ def over_booked_marker(figures: Figures) -> list[str]:
     return [f"booked {hours(figures.over_booked_h)} h over authorized"] if figures.over_booked_h > 0 else []
 
 
-def all_centers_section(export: Export, tables: Tables, name_of_center) -> str:
+def all_centers_section(export: Export, tables: Tables, name_of_center, region_of) -> str:
     last_week_rows = sorted(
         (row for row in tables.center_weeks if row.week == tables.weeks[-1]), key=name_of_center
     )
@@ -188,9 +226,10 @@ def all_centers_section(export: Export, tables: Tables, name_of_center) -> str:
     ]
     body = (
         "<h3>Delivered % each week</h3>"
-        f"{week_grid('center', last_week_rows, tables.center_weeks, tables.weeks, name_of_center)}"
+        f"{week_grid('center', last_week_rows, tables.center_weeks, tables.weeks, name_of_center, region_of)}"
         "<h3>Hours each week</h3>"
-        f"{table(('center', 'week', 'authorized', 'scheduled', 'delivered'), hours_cells, [False] * len(rows))}"
+        + table(('center', 'week', 'authorized', 'scheduled', 'delivered'), hours_cells, [False] * len(rows),
+                list(map(region_of, rows)))
     )
     return section("all-centers", "All centers, all weeks", body)
 
@@ -261,13 +300,19 @@ def set_aside_table(set_aside) -> str:
     return table(("line", "session", "reason", "row as exported"), cells, [False] * len(cells))
 
 
-def table(headers, rows, highlighted) -> str:
+def table(headers, rows, highlighted, regions=None) -> str:
+    """regions, when given, tags each row with its region for the filter."""
     head = "".join(f"<th>{escape(header)}</th>" for header in headers)
     body = "".join(
-        ("<tr class='behind'>" if highlight else "<tr>") + "".join(map(table_cell, row)) + "</tr>"
-        for row, highlight in zip(rows, highlighted)
+        table_row(row, highlight, region)
+        for row, highlight, region in zip(rows, highlighted, regions or [None] * len(rows))
     )
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def table_row(cells, highlight: bool, region: str | None) -> str:
+    attributes = (" class='behind'" if highlight else "") + (f" data-region='{escape(region)}'" if region else "")
+    return f"<tr{attributes}>{''.join(map(table_cell, cells))}</tr>"
 
 
 def table_cell(value) -> str:

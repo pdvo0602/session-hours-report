@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import date, datetime
 from fractions import Fraction
 from html import unescape
@@ -97,6 +98,7 @@ def test_shows_the_clients_behind_and_every_center_week_by_week_with_the_deliver
             Authorization("CL02", Fraction(8), date(2026, 11, 9), date(2027, 3, 31)),  # none in the week of 2 Nov
         ),
         sessions=(),
+        center_regions={"C1": "North", "C2": "South"},
     )
     sessions = (  # CL01 delivers 8 of 8 h in the week of 2 Nov, then 0 of 8 h; CL02 books nothing
         Session("S1", "CL01", "C1", date(2026, 11, 2), datetime(2026, 11, 2, 9), datetime(2026, 11, 2, 17), 480,
@@ -193,6 +195,55 @@ def test_sorts_data_problems_into_not_counted_worth_a_look_and_corrected_each_wi
         "Center on the session isn't the client's home center": "1",  # row 9
     }
     assert sorted(int(row[0]) for row in rows_not_counted[1:]) == [9, 13, 15, 34, 35, 36, 37, 38, 39, 40]
+
+
+# §7 and S7: the director picks a region right under the note
+def test_puts_the_region_filter_right_under_the_note_with_all_regions_then_each_region_a_to_z():
+    export = load(SAMPLE_EXPORT)  # C1 Alder is North, C2 Birch is South
+    page = page_for(export)
+    assert re.findall(r"<section id='(.*?)'>", page)[:3] == ["note", "region", "rule"]
+    assert options_in(page) == ["All regions", "North", "South"]
+    assert options_in(page_for(replace(export, center_regions={"C1": "South", "C2": "North"}))) == [
+        "All regions", "North", "South",
+    ]
+    assert options_in(page_for(replace(export, center_regions={"C1": "North", "C2": "North"}))) == [
+        "All regions", "North",
+    ]
+
+
+# S7: a region shows only its own centers and clients, with numbers unchanged
+def test_tags_each_row_in_the_lists_of_who_is_behind_and_all_centers_with_its_home_center_region_and_no_other_row():
+    # WALKTHROUGH.md §4 ②: Alder, CL01 and CL02 are North; Birch, CL03, CL04 and CL05 are South.
+    page = page_for(load(SAMPLE_EXPORT))
+    assert regions_in(page, "centers-behind") == [[None, "South"]]  # Birch
+    assert regions_in(page, "clients-behind") == [
+        [None, "South", "South", "South", "North"],  # CL03, CL04, CL05, CL01
+        [None, "South", "South", "South", "North"],  # the same clients, week by week
+    ]
+    assert regions_in(page, "all-centers") == [
+        [None, "North", "South"],  # Alder, Birch
+        [None, "North", "North", "South", "South"],  # Alder ×2 weeks, Birch ×2 weeks
+    ]
+    for section_id in ("note", "region", "rule", "data-quality"):
+        assert "data-region" not in section_of(page, section_id)
+
+
+def page_for(export):
+    cleaned = clean(export)
+    return render(export, cleaned, build_tables(export, cleaned), NoteOutcome(banner="AI note not run"))
+
+
+def options_in(page):
+    return re.findall(r"<option[^>]*>(.*?)</option>", section_of(page, "region"))
+
+
+def regions_in(page, section_id):
+    """Each table in a section as the region tag of each row, header row first; None for a row with no tag."""
+    return [
+        [next(iter(re.findall(r"data-region='(.*?)'", attributes)), None)
+         for attributes in re.findall(r"<tr([^>]*)>", table)]
+        for table in re.findall(r"<table>(.*?)</table>", section_of(page, section_id))
+    ]
 
 
 def section_of(page, section_id):
